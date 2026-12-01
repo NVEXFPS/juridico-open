@@ -1,0 +1,70 @@
+name: Release index
+# Builds a ready-to-download search index for the pinned corpus revision and publishes it
+# as a GitHub release (tag indice-<commit>). Runs when the corpus pin changes on main.
+on:
+  push:
+    branches: [main]
+    paths: ['data/leis']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release-index
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.11'
+      - run: python -m pip install .
+      - name: Check whether this revision already has an index
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse HEAD:data/leis)
+          tag="indice-v4-${sha:0:12}"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Fetch federal law, Constitution and case law at the pinned revision
+        if: steps.tag.outputs.exists == 'false'
+        run: |
+          git init -q data/leis
+          git -C data/leis fetch -q --depth 1 --filter=blob:none https://github.com/ctresb/leis.git "${{ steps.tag.outputs.sha }}"
+          git -C data/leis sparse-checkout set --no-cone '/constituicao.md' '/federal/' '!/federal/_*/' '/jurisprudencia/' '!/jurisprudencia/_*/' '/LICENSE'
+          git -C data/leis checkout -q --detach FETCH_HEAD
+      - name: Build index
+        if: steps.tag.outputs.exists == 'false'
+        run: |
+          mkdir -p dist
+          juridico-open index --corpus data/leis --output dist/index.sqlite \
+            --include constituicao.md --include federal --include jurisprudencia | tee dist/stats.json
+          gzip -9 -n -c dist/index.sqlite > dist/juridico-open-index.sqlite.gz
+          (cd dist && sha256sum juridico-open-index.sqlite.gz > juridico-open-index.sqlite.gz.sha256)
+      - name: Publish release
+        if: steps.tag.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          stats=$(python -c "import json; d=json.load(open('dist/stats.json')); print(f\"{d['documents']} normas, {d['articles']} artigos\")")
+          cat > dist/notes.md <<NOTES
+          Índice de busca pronto para o acervo [ctresb/leis](https://github.com/ctresb/leis) na revisão \`${{ steps.tag.outputs.sha }}\`.
+
+          Cobertura: Constituição, normas federais e jurisprudência disponíveis no acervo ($stats). Estados, municípios e reguladores não estão neste índice.
+
+          Baixe com \`juridico-open download-index\`. O SHA-256 do arquivo está em \`juridico-open-index.sqlite.gz.sha256\`. Captura não comprova vigência.
+          NOTES
+          gh release create "${{ steps.tag.outputs.tag }}" --repo "$GITHUB_REPOSITORY" \
+            --title "Índice ${{ steps.tag.outputs.tag }}" --notes-file dist/notes.md --latest=false \
+            dist/juridico-open-index.sqlite.gz dist/juridico-open-index.sqlite.gz.sha256

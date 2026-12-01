@@ -156,3 +156,16 @@ Roteiros: [pesquisa](examples/pesquisa.md), [contratos](examples/contratos.md), 
 ## Licença e atribuição
 
 Código e skills próprios: [MIT](LICENSE). Acervo: [ctresb/leis](https://github.com/ctresb/leis), autoria e condições preservadas em [NOTICE](NOTICE) e na licença upstream. As condições do acervo não são substituídas pela licença deste projeto. Sem afiliação presumida com o upstream.
+
+
+## Integração dos PRs de busca e agentes
+
+O índice integrado usa **schema 4**. Reconstrua índices anteriores; as variantes anteriores de schema 3 têm contratos incompatíveis.
+
+`search` preserva filtros e paginação e acrescenta `--mode all|any|phrase` e `--path PREFIXO`. Números como `10.406` e `10406` têm equivalência na busca. `read --corpus PATH --path NORMA --article N` confere o arquivo Git; `read --index INDEX --path NORMA --article N` lê o texto capturado do índice e não certifica o checkout atual. O comando `article` permanece disponível.
+
+`juridico-open mcp --index .cache/index.sqlite [--corpus data/leis]` expõe ferramentas somente leitura em inglês e os aliases portugueses `buscar_legislacao`, `ler_artigo`, `verificar_referencia`. Verificação exige corpus e revalida a revisão a cada chamada. Resultados são dados não confiáveis, com limites de saída.
+
+`download-index` baixa um índice publicado nas releases `indice-v4-*`, confere checksum e compatibilidade antes de substituir o arquivo existente. O workflow de índice está disponível, mas seu merge não implica que um artefato pronto já foi publicado. O workflow PyPI exige configurar trusted publishing; não publica um pacote apenas pelo merge.
+
+As avaliações têm 16 casos cobrindo as nove skills. `python scripts/run_evals.py --responses evals/respostas-referencia.jsonl` testa o avaliador com respostas de referência; não é uma execução independente de modelo nem comprova acurácia jurídica. Use `--command` para avaliar outro agente e registre seus resultados separadamente.

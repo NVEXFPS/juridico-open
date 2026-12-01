@@ -37,3 +37,48 @@ class IntegrationFixes(unittest.TestCase):
             build_index(root, db, "a" * 40)
             self.assertEqual(len(search(db, "10406")), 1)
             self.assertEqual(len(search(db, "10.406")), 1)
+
+    def test_cli_selects_occurrence_in_corpus(self):
+        import contextlib
+        import io
+        import subprocess
+        from unittest.mock import patch
+
+        from juridico_open.cli import main
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            for args in [
+                ("init", "-b", "main"),
+                ("config", "user.name", "Test"),
+                ("config", "user.email", "test@example.org"),
+            ]:
+                subprocess.run(["git", "-C", td, *args], check=True, capture_output=True)
+            (root / "constituicao.md").write_text("Art. 1º Primeiro.\n# ADCT\nArt. 1º Segundo.")
+            subprocess.run(["git", "-C", td, "add", "."], check=True, capture_output=True)
+            subprocess.run(
+                ["git", "-C", td, "commit", "-m", "corpus"], check=True, capture_output=True
+            )
+            out = io.StringIO()
+            with (
+                patch(
+                    "sys.argv",
+                    [
+                        "juridico-open",
+                        "read",
+                        "--corpus",
+                        td,
+                        "--path",
+                        "constituicao.md",
+                        "--article",
+                        "1",
+                        "--occurrence",
+                        "2",
+                    ],
+                ),
+                contextlib.redirect_stdout(out),
+            ):
+                self.assertEqual(main(), 0)
+            result = json.loads(out.getvalue())
+            self.assertEqual(len(result["sections"]), 1)
+            self.assertIn("Segundo", result["sections"][0]["text"])

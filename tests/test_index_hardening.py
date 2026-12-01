@@ -55,14 +55,14 @@ class IndexHardeningTests(unittest.TestCase):
         self.norm()
         result = build_index(self.root, self.db, "a" * 40)
         info = index_info(self.db)
-        self.assertEqual(info["schema_version"], 3)
+        self.assertEqual(info["schema_version"], 4)
         self.assertEqual(info["documents"], 1)
         self.assertEqual(info["articles"], 1)
         self.assertEqual(info["commit"], "a" * 40)
         self.assertEqual(result["documents"], 1)
         db = sqlite3.connect(self.db)
         self.addCleanup(db.close)
-        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
+        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 4)
 
     def test_auxiliary_and_incomplete_documents_are_counted_as_excluded(self):
         self.norm()

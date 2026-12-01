@@ -17,7 +17,8 @@ import yaml
 from . import __version__
 from .articles import extract_articles, extract_chunks, normalize_number
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
+SEARCH_MODES = ("all", "any", "phrase")
 MAX_FRONTMATTER_BYTES = 64 * 1024
 NORM_ROOTS = {"federal", "estaduais", "municipais", "reguladores", "jurisprudencia", "tratados"}
 AUX_NAMES = {"readme.md", "progresso.md", "cobertura.md", "worklog.md", "license.md"}
@@ -290,6 +291,8 @@ def build_index(
                     for path in sorted(root.rglob("*.md"))
                     if ".git" not in path.relative_to(root).parts
                 )
+            if isinstance(entries, dict):
+                entries = entries.items()
             for relative, blob in entries:
                 if not relative.lower().endswith(".md"):
                     continue
@@ -387,6 +390,9 @@ def search(
     limit: int = 10,
     offset: int = 0,
     filters: dict | None = None,
+    *,
+    mode: str = "all",
+    path_prefix: str | None = None,
 ) -> list[dict]:
     if not 1 <= limit <= 100:
         raise ValueError("limit must be between 1 and 100")
@@ -407,8 +413,15 @@ def search(
             )
         else:
             fts_terms.append(f'"{token}"')
-    literal = " AND ".join(fts_terms)
+    if mode not in SEARCH_MODES:
+        raise ValueError("Unknown search mode")
+    literal = (" OR " if mode == "any" else " AND ").join(fts_terms)
+    if mode == "phrase":
+        literal = '"' + " ".join(tokens) + '"'
     where, params = _filter_sql(filters or {})
+    if path_prefix:
+        where += " AND substr(d.path, 1, length(?)) = ?"
+        params.extend([path_prefix, path_prefix])
     number = _article_number(query)
     if number is None:
         order = " ORDER BY bm25(articles_fts, 1.0, 4.0), a.id LIMIT ? OFFSET ?"
@@ -627,3 +640,30 @@ def read_excerpt(
             }
         ]
     return dict(doc, sections=sections, text="\n\n".join(section["text"] for section in sections))
+
+
+def read_from_index(
+    index: Path, path: str, number: str | None = None, occurrence: int | None = None
+) -> dict:
+    if number is not None:
+        matches = get_article(index, path, number)
+    else:
+        with closing(_open_readonly(index)) as db:
+            check_schema(db)
+            numbers = [
+                row[0]
+                for row in db.execute(
+                    "SELECT DISTINCT a.article_number FROM articles a JOIN docs d ON d.id=a.doc_id WHERE d.path=? AND a.article_number IS NOT NULL ORDER BY a.id",
+                    (path,),
+                )
+            ]
+        matches = [item for num in numbers for item in get_article(index, path, num)]
+    for i, item in enumerate(matches, 1):
+        item["text"] = item["article_text"]
+        item["article"] = item["article_number"]
+        item["occurrence"] = i
+    if occurrence is not None:
+        if not isinstance(occurrence, int) or isinstance(occurrence, bool) or occurrence < 1:
+            raise ValueError("occurrence must be a positive integer")
+        matches = matches[occurrence - 1 : occurrence]
+    return {"path": path, "matches": matches, "sections": matches}

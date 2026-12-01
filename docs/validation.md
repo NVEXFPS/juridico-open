@@ -48,3 +48,11 @@ A classificação conservadora pode excluir documentos sem metadados obrigatóri
 Consultas por número de artigo apenas colocam primeiro os dispositivos com aquele número; não escolhem a redação aplicável nem resolvem numeração repetida entre anexos. `--excluir-revogadas` depende do metadado `revogada` da fonte e não prova vigência.
 
 Consulte [as execuções](https://github.com/criptogus/juridico-open/actions) para o estado da revisão atual. A sincronização remota sem mudança upstream foi validada; a criação de PR com mudança real foi exercitada apenas em repositório local temporário.
+
+## Integração dos PRs #1, #2 e #4
+
+A suíte integrada passou localmente com 84 testes. Foram preservados os comandos existentes, a revisão Git atual em verificação e os dois conjuntos de nomes das ferramentas MCP. As regressões cobrem leitura por linhas, seleção de ocorrência, JSON inválido como requisição, limite de saída com caracteres escapados, equivalência de números pontuados e mudança de revisão durante a sessão MCP.
+
+Os caminhos citados pelas nove skills foram conferidos no commit fixado do corpus. O avaliador passou nas 16 respostas de referência; esse resultado testa regras heurísticas e não equivale a 16 execuções independentes de um modelo.
+
+O contrato integrado usa schema 4; índices das alternativas de schema 3 precisam ser reconstruídos. O download verifica schema e checksum antes de substituir um índice existente. O workflow de publicação do índice não foi acionado nesta integração; PyPI depende da configuração documentada.

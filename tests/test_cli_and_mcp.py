@@ -216,7 +216,15 @@ class CliAndMcpTests(unittest.TestCase):
         tool_names = {t["name"] for t in tools_resp["result"]["tools"]}
         self.assertEqual(
             tool_names,
-            {"search_laws", "read_law", "verify_citation", "corpus_status"},
+            {
+                "search_laws",
+                "read_law",
+                "verify_citation",
+                "corpus_status",
+                "buscar_legislacao",
+                "ler_artigo",
+                "verificar_referencia",
+            },
         )
 
         search_resp = handle_rpc_message(
