@@ -1,6 +1,5 @@
-import tempfile, unittest, hashlib, sqlite3
+import tempfile, unittest, hashlib
 from pathlib import Path
-from unittest.mock import patch
 from juridico_open.core import read_document, build_index, search, verify_reference
 
 class CoreTests(unittest.TestCase):

@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 [project]
 name = "juridico-open"
-version = "0.1.0"
+version = "0.2.0"
 description = "Legislação rastreável e skills para agentes jurídicos brasileiros"
 requires-python = ">=3.11"
 dependencies = ["PyYAML>=6.0.2,<7"]
@@ -12,3 +12,12 @@ license = "MIT"
 juridico-open = "juridico_open.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
+[project.optional-dependencies]
+dev = ["ruff>=0.6"]
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP"]
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E701", "E702", "E111", "E114", "E231", "E401", "E501"]

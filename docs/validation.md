@@ -36,3 +36,15 @@ CI remoto passou em Python 3.11 e 3.14: https://github.com/criptogus/juridico-op
 Clone limpo do repositório publicado com instalação não editável: 12 testes e checker das nove skills passaram. A configuração deste repositório permite criação de PR por Actions; o padrão do token permanece somente leitura e o workflow de sincronização solicita as permissões específicas.
 
 Primeira sincronização remota concluída com sucesso: https://github.com/criptogus/juridico-open/actions/runs/46614606911 . Como a origem já estava na revisão fixada, nenhum PR de atualização era necessário. Criação de PR com mudança real continua não demonstrada; recuperação de branch sem PR foi testada com comandos simulados.
+
+## Versão 0.2.0 — busca por artigo, MCP e skills especializadas
+
+Executado localmente em Python 3.11:
+
+- `python -m unittest discover -s tests`: 30 testes passaram (busca por artigo, numeração reiniciada, filtros, leitura, verificação por artigo, servidor MCP, executor de avaliações).
+- `ruff check .`: sem apontamentos.
+- `python scripts/check_skills.py --corpus <clone blobless de ctresb/leis>`: todos os caminhos citados nas nove skills existem na revisão fixada `c9f21b4ab11aa0d7ca6fe861d75028e94219c2d6`.
+- `python scripts/run_evals.py --responses evals/respostas-referencia.jsonl`: 16/16. As respostas de referência foram escritas à mão para provar que as checagens são satisfazíveis; não são saídas de modelo.
+- Smoke test no upstream fixado, checkout sparse com Constituição, CLT, CDC, LGPD e LC 116/2003: 5 arquivos, 1.576 artigos indexados em cerca de 5 s. `read` devolveu o art. 483 da CLT e as duas ocorrências do art. 7º da Constituição (direitos sociais e ADCT); busca "arrependimento" filtrada pelo CDC devolveu o art. 49; servidor MCP respondeu `initialize`, `buscar_legislacao` e `ler_artigo` (LGPD, art. 11) via stdio.
+
+Limites: o acervo completo não foi indexado nesta validação. As skills citam artigos e prazos que devem ser confirmados no texto pelo agente; a revisão de conteúdo jurídico por profissional habilitado continua pendente. O Decreto 3.048/1999, os regulamentos da ANPD e o arquivo da EC 141/2026 não foram localizados no acervo e as skills dizem isso.

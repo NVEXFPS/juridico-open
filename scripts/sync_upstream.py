@@ -37,6 +37,8 @@ def main():
     print(json.dumps(report))
     return 0
 if __name__=='__main__':
-    try: sys.exit(main())
+    try:
+        sys.exit(main())
     except (ValueError, subprocess.CalledProcessError) as exc:
-        print(f'Update refused: {exc}',file=sys.stderr);sys.exit(1)
+        print(f'Update refused: {exc}', file=sys.stderr)
+        sys.exit(1)
