@@ -2,7 +2,7 @@
 
 ## Índice pronto (automático)
 
-O workflow `Release index` monta o índice de Constituição, normas federais e jurisprudência na revisão fixada do acervo e publica uma release `indice-v4-<12 primeiros caracteres do commit>` com o arquivo comprimido e seu SHA-256. Roda quando o PR de sincronização do acervo é mesclado no `main`, e pode ser disparado manualmente em **Actions → Release index → Run workflow**. Se a release daquela revisão já existe, nada é refeito.
+O workflow `Release index` monta o índice de Constituição, normas federais e jurisprudência na revisão fixada do acervo e publica uma release `indice-v4-<12 primeiros caracteres do commit>-v<versão do gerador>` com o arquivo comprimido e seu SHA-256. Roda quando o PR de sincronização do acervo é mesclado no `main`, e pode ser disparado manualmente em **Actions → Release index → Run workflow**. Se a release daquela revisão já existe, nada é refeito.
 
 ## PyPI (configuração única, pelo navegador)
 

@@ -42,3 +42,17 @@ class LegalIndexTests(unittest.TestCase):
             db.execute("CREATE VIRTUAL TABLE documents USING fts5(text, reference UNINDEXED)")
         with self.assertRaisesRegex(ValueError, "Rebuild"):
             search(self.db, "lei")
+
+
+class UnnumberedNormTests(unittest.TestCase):
+    def test_official_unnumbered_norm_is_preserved(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "federal").mkdir()
+            (root / "federal/decreto-sem-numero.md").write_text(
+                '---\ntitulo: Decreto sem número\ntipo: Decreto\nnumero: ""\nfonte: https://example.org/oficial\n---\nArt. 1º Proteção de direitos.'
+            )
+            db = root / "index.sqlite"
+            result = build_index(root, db, "a" * 40)
+            self.assertEqual(result["documents"], 1)
+            self.assertEqual(search(db, "proteção")[0]["numero"], "")

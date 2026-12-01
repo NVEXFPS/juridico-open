@@ -29,7 +29,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha=$(git rev-parse HEAD:data/leis)
-          tag="indice-v4-${sha:0:12}"
+          version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          tag="indice-v4-${sha:0:12}-v${version}"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -67,4 +68,4 @@ jobs:
           NOTES
           gh release create "${{ steps.tag.outputs.tag }}" --repo "$GITHUB_REPOSITORY" \
             --title "Índice ${{ steps.tag.outputs.tag }}" --notes-file dist/notes.md --latest=false \
-            dist/juridico-open-index.sqlite.gz dist/juridico-open-index.sqlite.gz.sha256
+            dist/juridico-open-index.sqlite.gz dist/juridico-open-index.sqlite.gz.sha256 dist/stats.json

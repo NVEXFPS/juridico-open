@@ -305,7 +305,10 @@ def build_index(
                         raise ValueError(f"Arquivo maior que --max-file-bytes ({size}): {relative}")
                 doc = read_document(root, relative, commit, blob)
                 if relative != "constituicao.md" and not all(
-                    doc["metadata"].get(field) for field in REQUIRED_FIELDS
+                    (field in doc["metadata"])
+                    if field == "numero"
+                    else bool(doc["metadata"].get(field))
+                    for field in REQUIRED_FIELDS
                 ):
                     excluded += 1
                     continue
