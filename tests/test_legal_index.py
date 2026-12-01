@@ -56,3 +56,15 @@ class UnnumberedNormTests(unittest.TestCase):
             result = build_index(root, db, "a" * 40)
             self.assertEqual(result["documents"], 1)
             self.assertEqual(search(db, "proteção")[0]["numero"], "")
+
+    def test_index_only_read_preserves_norm_without_article_headings(self):
+        from juridico_open.core import read_from_index
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "constituicao.md").write_text("Texto normativo sem cabeçalhos reconhecidos.")
+            db = root / "index.sqlite"
+            build_index(root, db, "a" * 40)
+            result = read_from_index(db, "constituicao.md")
+            self.assertEqual(len(result["matches"]), 1)
+            self.assertIn("Texto normativo", result["matches"][0]["article_text"])

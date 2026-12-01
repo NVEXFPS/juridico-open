@@ -8,6 +8,23 @@ O acervo vem de [ctresb/leis](https://github.com/ctresb/leis), preservado em `da
 
 **Uso jurídico:** este projeto não presta consultoria ou representação jurídica e não substitui advogado ou advogada com inscrição regular na OAB. Quem desenvolver bots para terceiros deve avaliar o serviço efetivamente oferecido e sua supervisão profissional. Leia [os limites de uso](LEGAL.md).
 
+## Instalar e buscar sem clonar o acervo
+
+Python >=3.11. Em uma pasta de trabalho:
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install https://github.com/criptogus/juridico-open/releases/download/v0.3.1/juridico_open-0.3.1-py3-none-any.whl
+juridico-open download-index
+juridico-open search --query 'proteção dados pessoais' --limit 3
+juridico-open read --index .cache/index.sqlite --path federal/leis-ordinarias/2018/lei-13709-2018-08-14.md --article 11
+```
+
+Esse índice pronto cobre Constituição, federal e jurisprudência do recorte publicado, incluindo textos históricos. O comando confere checksum e schema antes de substituir o índice. Não inclui estados, municípios ou reguladores. O campo técnico `articles` conta trechos de artigos, preâmbulos e textos sem cabeçalho de artigo reconhecido; não é uma contagem de artigos legais distintos.
+
+Para conectar um agente: `juridico-open mcp --index .cache/index.sqlite`. Nesse modo, leitura e busca usam o índice; verificação contra a revisão Git exige um checkout do corpus, conforme os caminhos abaixo. A instalação pelo pacote não exige conta no PyPI.
+
 ## Começar com uma amostra pequena
 
 Python >=3.11, Git e SQLite com FTS5. Execute na raiz do projeto:

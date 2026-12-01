@@ -2,6 +2,7 @@
 
 ## 0.3.1 — 01/12/2026
 
+- Permite leitura pelo índice de normas sem cabeçalhos de artigo reconhecidos.
 - Preserva normas oficialmente sem número, mantendo o campo original vazio.
 - Versiona artefatos de índice também pelo gerador e publica estatísticas junto ao arquivo.
 - Corrige o cabeçalho HTTP da descoberta de releases do GitHub: a API recebe JSON, enquanto o download dos artefatos continua binário. Evita HTTP 415 no comando `download-index`.

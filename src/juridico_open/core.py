@@ -542,17 +542,19 @@ def verify_references(
     }
 
 
-def get_article(index: Path, path: str, number: str) -> list[dict]:
+def get_article(index: Path, path: str, number: str | None = None) -> list[dict]:
     """Return every occurrence; numbering can restart in annexes or ADCT."""
-    number = normalize_number(number)
+    if number is not None:
+        number = normalize_number(number)
+    where = " WHERE d.path = ?" if number is None else " WHERE a.article_number = ? AND d.path = ?"
+    params = (path,) if number is None else (number, path)
     with closing(_open_readonly(index)) as db:
         check_schema(db)
         rows = db.execute(
             'SELECT d.path, d."commit", d.sha256, d.source_url, d.source_origin, d.metadata,'
             " a.article_number, a.article_text, a.line_start, a.line_end, a.section"
-            " FROM articles a JOIN docs d ON d.id = a.doc_id"
-            " WHERE a.article_number = ? AND d.path = ? ORDER BY a.id",
-            (number, path),
+            " FROM articles a JOIN docs d ON d.id = a.doc_id" + where + " ORDER BY a.id",
+            params,
         ).fetchall()
     results = []
     for (
@@ -648,19 +650,7 @@ def read_excerpt(
 def read_from_index(
     index: Path, path: str, number: str | None = None, occurrence: int | None = None
 ) -> dict:
-    if number is not None:
-        matches = get_article(index, path, number)
-    else:
-        with closing(_open_readonly(index)) as db:
-            check_schema(db)
-            numbers = [
-                row[0]
-                for row in db.execute(
-                    "SELECT DISTINCT a.article_number FROM articles a JOIN docs d ON d.id=a.doc_id WHERE d.path=? AND a.article_number IS NOT NULL ORDER BY a.id",
-                    (path,),
-                )
-            ]
-        matches = [item for num in numbers for item in get_article(index, path, num)]
+    matches = get_article(index, path, number)
     for i, item in enumerate(matches, 1):
         item["text"] = item["article_text"]
         item["article"] = item["article_number"]

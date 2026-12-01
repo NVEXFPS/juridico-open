@@ -58,7 +58,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          stats=$(python -c "import json; d=json.load(open('dist/stats.json')); print(f\"{d['documents']} normas, {d['articles']} artigos\")")
+          stats=$(python -c "import json; d=json.load(open('dist/stats.json')); print(f\"{d['documents']} documentos, {d['articles']} trechos indexados\")")
           cat > dist/notes.md <<NOTES
           Índice de busca pronto para o acervo [ctresb/leis](https://github.com/ctresb/leis) na revisão \`${{ steps.tag.outputs.sha }}\`.
 
