@@ -5,3 +5,6 @@
 - Decisão: módulo core.py reúne parsing e índice nesta versão pequena; separação futura somente se necessária.
 - Decisão: bot é um roteiro de integração com CLI e skill; serviço de mensagens hospedado não integra o marco aprovado.
 - Testes core: observado RED por módulo ausente, depois sete testes GREEN. Corrigido fechamento de conexões SQLite após ResourceWarning.
+- Revisão final independente: três achados materiais, corrigidos com regressões; suíte 12/12 GREEN. Sem achados menores adiados.
+- JEV gate indisponível: Could not start Jev CLI. Não houve aprovação JEV.
+- Decisão: conta pessoal autenticada criptogus como destino, conforme autorização para seguir até o fim; não houve escolha de organização pelo usuário.

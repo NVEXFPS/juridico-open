@@ -34,7 +34,10 @@ jobs:
           sha=$(python -c "import json; print(json.load(open('.cache/sync-report.json'))['new_sha'])")
           branch="automation/upstream-$sha"
           if git ls-remote --exit-code --heads origin "$branch"; then
-            echo 'Update branch exists; review the existing update.'
+            existing=$(gh pr list --head "$branch" --base main --state open --json number --jq length)
+            if [ "$existing" = 0 ]; then
+              gh pr create --base main --head "$branch" --title "chore: update legal corpus" --body-file .cache/sync-report.json
+            fi
             exit 0
           fi
           git switch -c "$branch"
