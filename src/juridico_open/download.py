@@ -18,7 +18,13 @@ TAG_PREFIX = "indice-"
 
 def _open(url: str):
     request = urllib.request.Request(
-        url, headers={"User-Agent": "juridico-open", "Accept": "application/octet-stream"}
+        url,
+        headers={
+            "User-Agent": "juridico-open",
+            "Accept": "application/vnd.github+json"
+            if url.startswith("https://api.github.com/")
+            else "application/octet-stream",
+        },
     )
     return urllib.request.urlopen(request, timeout=120)  # noqa: S310 - https or file URLs only
 

@@ -51,3 +51,22 @@ class DownloadTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GitHubDiscoveryTests(unittest.TestCase):
+    def test_release_lookup_requests_json_not_binary(self):
+        import io
+        import json
+        from unittest.mock import patch
+
+        from juridico_open.download import release_assets
+
+        releases = [{"tag_name": "indice-v4-test", "draft": False, "assets": []}]
+        with patch(
+            "urllib.request.urlopen", return_value=io.BytesIO(json.dumps(releases).encode())
+        ) as request:
+            result = release_assets()
+        self.assertEqual(result["tag"], "indice-v4-test")
+        self.assertEqual(
+            request.call_args.args[0].get_header("Accept"), "application/vnd.github+json"
+        )

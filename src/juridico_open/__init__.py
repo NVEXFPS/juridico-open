@@ -4,7 +4,7 @@ A biblioteca não certifica vigência nem substitui revisão jurídica. Toda
 referência aponta para commit, caminho e SHA-256 da cópia consultada.
 """
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 
 from .articles import extract_articles, extract_chunks, normalize_number  # noqa: E402
 from .core import (  # noqa: E402

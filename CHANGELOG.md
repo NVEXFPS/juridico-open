@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 — 01/12/2026
+
+- Corrige o cabeçalho HTTP da descoberta de releases do GitHub: a API recebe JSON, enquanto o download dos artefatos continua binário. Evita HTTP 415 no comando `download-index`.
+
 ## 0.3.0 — 01/12/2026
 
 - Schema 4: tabela de documentos com metadados tipados (`tipo`, `uf`, `ano`, `versao`, `revogada`) e índice FTS por artigo, com linhas e preâmbulo pesquisável. Índices de schema 1, 2 ou 3 precisam ser reconstruídos.
