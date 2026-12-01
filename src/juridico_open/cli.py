@@ -9,9 +9,11 @@ from pathlib import Path
 
 from . import __version__
 from .core import (
+    _parse_frontmatter,
     build_index,
     get_article,
     index_info,
+    read_document,
     search,
     verify_reference,
     verify_references,
@@ -176,6 +178,10 @@ def build_parser() -> argparse.ArgumentParser:
     group.add_argument("--reference", type=Path)
     group.add_argument("--references", type=Path)
 
+    read_parser = sub.add_parser("read", help="lê documento versionado")
+    read_parser.add_argument("--corpus", type=Path, required=True)
+    read_parser.add_argument("--path", required=True)
+
     skills_parser = sub.add_parser("skills", help="lista ou copia as skills instaladas")
     skills_parser.add_argument("--copy", type=Path, metavar="DIR")
 
@@ -224,7 +230,8 @@ def command_info(args) -> int:
 def command_verify(args) -> int:
     current = revision(args.corpus)
     if args.reference is not None:
-        reference = json.loads(args.reference.read_text(encoding="utf-8"))
+        raw = sys.stdin.read() if str(args.reference) == "-" else args.reference.read_text(encoding="utf-8")
+        reference = json.loads(raw)
         if not isinstance(reference, dict) or not all(
             isinstance(reference.get(key), str) for key in ("path", "commit", "sha256")
         ):
@@ -261,6 +268,16 @@ def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
     try:
+        if args.command == "read":
+            current = revision(args.corpus)
+            blobs = _manifest_for(args.corpus, [args.path])
+            if args.path not in blobs:
+                raise ValueError(f"Not in Git revision: {args.path}")
+            result = read_document(args.corpus, args.path, current, blobs[args.path])
+            _, first_line = _parse_frontmatter(result["text"], args.path)
+            result["text"] = "\n".join(result["text"].splitlines()[first_line - 1:])
+            print(json.dumps(result, ensure_ascii=False, default=str, indent=2))
+            return 0
         if args.command == "index":
             return command_index(args)
         if args.command == "search":

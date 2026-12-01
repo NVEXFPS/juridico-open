@@ -35,12 +35,27 @@ jobs:
             echo 'Already synchronized; no PR needed.'
             exit 0
           fi
+          python - <<'PYEOF'
+          import json
+          r=json.load(open('.cache/sync-report.json'))
+          c=r.get('changes',{})
+          lines=['## Sincronização do acervo jurídico','',
+          '| Campo | Valor |','|---|---|',
+          f"| Revisão anterior | `{r.get('old_sha','')}` |",
+          f"| Nova revisão | `{r.get('new_sha','')}` |",
+          f"| Adicionados | {c.get('added','?')} |",
+          f"| Alterados | {c.get('modified','?')} |",
+          f"| Removidos | {c.get('deleted','?')} |",'',
+          'Revise mudanças de cobertura, fontes e anexos antes do merge. Sincronização não é validação jurídica.','',
+          '<details><summary>Relatório completo</summary>','','```json',json.dumps(r,indent=2,ensure_ascii=False),'```','</details>']
+          open('.cache/pr-body.md','w').write('\n'.join(lines)+'\n')
+          PYEOF
           sha=$(python -c "import json; print(json.load(open('.cache/sync-report.json'))['new_sha'])")
           branch="automation/upstream-$sha"
           if git ls-remote --exit-code --heads origin "$branch"; then
             existing=$(gh pr list --head "$branch" --base main --state open --json number --jq length)
             if [ "$existing" = 0 ]; then
-              gh pr create --base main --head "$branch" --title "chore: update legal corpus" --body-file .cache/sync-report.json
+              gh pr create --base main --head "$branch" --title "chore: update legal corpus" --body-file .cache/pr-body.md
             fi
             exit 0
           fi
@@ -49,4 +64,4 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m "chore: synchronize upstream $sha"
           git push origin "$branch"
-          gh pr create --base main --head "$branch" --title "chore: update legal corpus" --body-file .cache/sync-report.json
+          gh pr create --base main --head "$branch" --title "chore: update legal corpus" --body-file .cache/pr-body.md
