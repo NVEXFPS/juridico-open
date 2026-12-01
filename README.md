@@ -12,7 +12,7 @@ Python >=3.11. Instale e baixe o índice já montado (Constituição, normas fed
 
 ```sh
 python -m pip install juridico-open          # ou, a partir do código: python -m pip install -e .
-juridico-open download-index                 # salva em .cache/index.sqlite e confere o SHA-256
+juridico-open download-index                 # ~630 MB de download, ~2,3 GB em disco; confere o SHA-256
 juridico-open search --index .cache/index.sqlite --query 'rescisão indireta' --limit 3
 juridico-open read --index .cache/index.sqlite --path federal/decretos-lei/1943/del-5452-1943-05-01.md --article 483
 ```

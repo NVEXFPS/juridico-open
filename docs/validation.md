@@ -41,10 +41,17 @@ Primeira sincronização remota concluída com sucesso: https://github.com/cript
 
 Executado localmente em Python 3.11:
 
-- `python -m unittest discover -s tests`: 30 testes passaram (busca por artigo, numeração reiniciada, filtros, leitura, verificação por artigo, servidor MCP, executor de avaliações).
+- `python -m unittest discover -s tests`: 36 testes passaram (busca por artigo, numeração reiniciada, filtros, leitura, verificação por artigo, servidor MCP, executor de avaliações).
 - `ruff check .`: sem apontamentos.
 - `python scripts/check_skills.py --corpus <clone blobless de ctresb/leis>`: todos os caminhos citados nas nove skills existem na revisão fixada `c9f21b4ab11aa0d7ca6fe861d75028e94219c2d6`.
 - `python scripts/run_evals.py --responses evals/respostas-referencia.jsonl`: 16/16. As respostas de referência foram escritas à mão para provar que as checagens são satisfazíveis; não são saídas de modelo.
 - Smoke test no upstream fixado, checkout sparse com Constituição, CLT, CDC, LGPD e LC 116/2003: 5 arquivos, 1.576 artigos indexados em cerca de 5 s. `read` devolveu o art. 483 da CLT e as duas ocorrências do art. 7º da Constituição (direitos sociais e ADCT); busca "arrependimento" filtrada pelo CDC devolveu o art. 49; servidor MCP respondeu `initialize`, `buscar_legislacao` e `ler_artigo` (LGPD, art. 11) via stdio.
 
 Limites: o acervo completo não foi indexado nesta validação. As skills citam artigos e prazos que devem ser confirmados no texto pelo agente; a revisão de conteúdo jurídico por profissional habilitado continua pendente. O Decreto 3.048/1999, os regulamentos da ANPD e o arquivo da EC 141/2026 não foram localizados no acervo e as skills dizem isso.
+
+### Índice pronto e leitura pelo índice
+
+- Índice com Constituição, normas federais e jurisprudência na revisão `c9f21b4`, montado com o mesmo comando do workflow `Release index`: 203.265 arquivos, 727.024 artigos, cerca de 5,5 min para indexar e 2 min para comprimir. Arquivo final de 2,3 GB, 628 MB comprimido (abaixo do limite de 2 GB por arquivo de release do GitHub).
+- Busca no índice completo em menos de 0,1 s. A primeira versão repetia os metadados da norma em cada artigo (2,8 GB) e colocava decretos antigos e medidas provisórias à frente das leis; corrigido com metadados guardados uma vez por norma e peso por tipo de norma no ranking. Exemplos após a correção: "dados pessoais sensíveis" → LGPD, art. 11; "considerar rescindido o contrato" → CLT, art. 483.
+- A busca é literal: "rescisão indireta" não aparece no texto do art. 483 da CLT e não o encontra. As skills orientam o agente a buscar pelos termos da lei.
+- `read --index` devolveu o art. 49 do CDC idêntico ao lido do checkout; `download-index` testado com arquivos locais (SHA-256 correto, incorreto e malformado). O workflow de release e a publicação no PyPI só rodam depois do merge e da configuração no pypi.org; não foram executados.

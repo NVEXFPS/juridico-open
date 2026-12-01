@@ -10,13 +10,30 @@ import tempfile
 
 import yaml
 
-SCHEMA_VERSION = '2'
+SCHEMA_VERSION = '3'
 ARTICLE_HEADER = re.compile(
     r'^(?:\*\*)?Art\.\s*(?P<number>\d{1,4}(?:\.\d{3})*)\s*(?:º|°|o)?\s*'
     r'(?:-\s*(?P<suffix>[A-Z]{1,3}))?\s*\.?\s*(?:\*\*)?(?=\s|$)'
 )
 SECTION_HEADER = re.compile(r'^#{2,6}\s+(?P<title>.+?)\s*$')
 SEARCH_MODES = ('all', 'any', 'phrase')
+# Ranking prior by kind of norm: core legislation first, provisional measures and revoked texts last.
+# Applied as a multiplier on bm25 (which is negative: larger magnitude ranks higher).
+KIND_WEIGHTS = (
+    ('constituicao.md', 1.6),
+    ('federal/leis-complementares/', 1.4),
+    ('federal/leis-ordinarias/', 1.3),
+    ('federal/decretos-lei/', 1.3),
+    ('federal/emendas-constitucionais/', 1.3),
+    ('jurisprudencia/stf/sumulas-vinculantes/', 1.3),
+    ('jurisprudencia/', 1.1),
+    ('federal/medidas-provisorias/', 0.8),
+)
+
+
+def ranking_weight(relative_path: str, metadata: dict) -> float:
+    weight = next((w for prefix, w in KIND_WEIGHTS if relative_path.startswith(prefix)), 1.0)
+    return weight * (0.6 if metadata.get('revogada') is True else 1.0)
 
 
 def normalize_article(label: str) -> str:
@@ -123,11 +140,12 @@ def build_index(root: Path, destination: Path, commit: str, manifest: dict | Non
     try:
         with closing(sqlite3.connect(temporary)) as db:
             db.execute("CREATE VIRTUAL TABLE documents USING fts5("
-                       "text, title, path UNINDEXED, reference UNINDEXED, "
+                       "text, title, path UNINDEXED, weight UNINDEXED, reference UNINDEXED, "
                        "tokenize='unicode61 remove_diacritics 2')")
             db.execute('CREATE TABLE info (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
             db.execute('CREATE TABLE articles (path TEXT NOT NULL, article TEXT, occurrence INTEGER, '
                        'docid INTEGER NOT NULL)')
+            db.execute('CREATE TABLE docmeta (path TEXT PRIMARY KEY, metadata TEXT NOT NULL)')
             for path in sorted(root.rglob('*.md')):
                 relative = path.relative_to(root).as_posix()
                 if '.git' in Path(relative).parts or not _selected(relative, include, include_staging):
@@ -138,12 +156,15 @@ def build_index(root: Path, destination: Path, commit: str, manifest: dict | Non
                 body = doc.pop('text')
                 metadata = doc['metadata']
                 title = ' '.join(str(metadata.get(key) or '') for key in ('titulo', 'ementa')).strip()
+                db.execute('INSERT INTO docmeta VALUES (?, ?)',
+                           (relative, json.dumps(doc.pop('metadata'), default=str, ensure_ascii=False)))
+                weight = ranking_weight(relative, metadata)
                 for chunk in split_articles(body):
                     reference = dict(doc, article=chunk['article'], occurrence=chunk['occurrence'],
                                      section=chunk['section'], line=chunk['line'],
                                      article_sha256=chunk['article_sha256'])
-                    cursor = db.execute('INSERT INTO documents VALUES (?, ?, ?, ?)',
-                                        (chunk['text'], title, relative,
+                    cursor = db.execute('INSERT INTO documents VALUES (?, ?, ?, ?, ?)',
+                                        (chunk['text'], title, relative, weight,
                                          json.dumps(reference, default=str, ensure_ascii=False)))
                     db.execute('INSERT INTO articles VALUES (?, ?, ?, ?)',
                                (relative, chunk['article'], chunk['occurrence'], cursor.lastrowid))
@@ -187,18 +208,30 @@ def search(index: Path, query: str, limit: int = 10, mode: str = 'all', path_pre
     literal = _fts_query(query, mode)
     if literal is None:
         return []
-    sql = ("SELECT reference, snippet(documents,0,'[',']',' … ',40) FROM documents "
+    sql = ("SELECT reference, snippet(documents,0,'[',']',' … ',40), "
+           "bm25(documents, 1.0, 4.0) * CAST(weight AS REAL) AS score FROM documents "
            "WHERE documents MATCH ?")
     params: list = [literal]
     if path_prefix:
         escaped = path_prefix.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
         sql += " AND path LIKE ? ESCAPE '\\'"
         params.append(escaped + '%')
-    sql += ' ORDER BY bm25(documents, 1.0, 4.0) LIMIT ?'
+    sql += ' ORDER BY score LIMIT ?'
     params.append(limit)
     with closing(_open_index(index)) as db:
-        rows = db.execute(sql, params)
-        return [dict(json.loads(ref), snippet=snippet) for ref, snippet in rows]
+        rows = db.execute(sql, params).fetchall()
+        results = []
+        for ref, snippet, _score in rows:
+            item = json.loads(ref)
+            item['metadata'] = _metadata(db, item['path'])
+            item['snippet'] = snippet
+            results.append(item)
+        return results
+
+
+def _metadata(db: sqlite3.Connection, relative_path: str) -> dict:
+    row = db.execute('SELECT metadata FROM docmeta WHERE path = ?', (relative_path,)).fetchone()
+    return json.loads(row[0]) if row else {}
 
 
 def _open_index(index: Path) -> sqlite3.Connection:
@@ -226,10 +259,12 @@ def read_from_index(index: Path, relative_path: str, article: str | None = None,
         rows = db.execute('SELECT a.article, a.occurrence, d.text, d.reference FROM articles a '
                           'JOIN documents d ON d.rowid = a.docid WHERE a.path = ? ORDER BY a.docid',
                           (relative_path,)).fetchall()
+        metadata = _metadata(db, relative_path)
     if not rows:
         raise ValueError(f'Path not in index: {relative_path}')
     reference = json.loads(rows[0][3])
-    doc = {key: reference[key] for key in ('path', 'commit', 'sha256', 'source_url', 'metadata')}
+    doc = {key: reference[key] for key in ('path', 'commit', 'sha256', 'source_url')}
+    doc['metadata'] = metadata
     doc['origem_do_texto'] = 'indice'
     if article is None:
         doc['articles'] = [dict(article=a, occurrence=o, line=json.loads(ref)['line'])

@@ -78,6 +78,20 @@ class ArticleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             search(self.db, 'férias', mode='regex')
 
+    def test_ranking_prefers_core_legislation(self):
+        for folder in ('federal/medidas-provisorias/2015', 'federal/leis-ordinarias/2015'):
+            (self.root / folder).mkdir(parents=True)
+            (self.root / folder / 'norma.md').write_text('**Art. 1º** Regra sobre teletrabalho remoto.')
+        (self.root / 'federal/leis-ordinarias/2015/revogada.md').write_text(
+            '---\nrevogada: true\n---\n**Art. 1º** Regra sobre teletrabalho remoto.')
+        build_index(self.root, self.db, 'a' * 40)
+        paths = [r['path'] for r in search(self.db, 'teletrabalho remoto')]
+        self.assertEqual(paths, ['federal/leis-ordinarias/2015/norma.md',
+                                 'federal/medidas-provisorias/2015/norma.md',
+                                 'federal/leis-ordinarias/2015/revogada.md'])
+        self.assertTrue(search(self.db, 'teletrabalho')[0]['metadata'] == {})
+        self.assertEqual(search(self.db, 'rescisão indireta')[0]['metadata']['fonte'], 'https://example.org/norma')
+
     def test_title_match(self):
         build_index(self.root, self.db, 'a' * 40)
         self.assertEqual(search(self.db, 'Consolidação Sintética')[0]['path'], 'federal/norma.md')
