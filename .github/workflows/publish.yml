@@ -4,25 +4,35 @@ name: Publish to PyPI
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag to publish (for example v0.3.0)
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
   publish:
-    if: startsWith(github.event.release.tag_name, 'v')
+    if: vars.PYPI_PUBLISH_ENABLED == 'true' && (startsWith(github.event.release.tag_name, 'v') || startsWith(inputs.tag, 'v'))
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
       id-token: write
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.11'
       - name: Check tag matches package version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
-          test "v$version" = "${{ github.event.release.tag_name }}"
+          test "v$version" = "$RELEASE_TAG"
       - run: python -m pip install build && python -m build
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

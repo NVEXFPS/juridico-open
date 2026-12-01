@@ -22,7 +22,7 @@ jobs:
       - run: python scripts/run_evals.py --validate-only
       - run: python scripts/run_evals.py --responses evals/respostas-referencia.jsonl
       - run: python examples/agente_local_demo.py
-      - run: python -m build --wheel
+      - run: python -m build
       - name: Wheel ships the skills
         run: |
           python - <<'PY'

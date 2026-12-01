@@ -1,0 +1,3 @@
+include scripts/skills_manifest.py
+include LEGAL.md
+recursive-include skills SKILL.md

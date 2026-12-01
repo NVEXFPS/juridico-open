@@ -2,7 +2,7 @@
 
 ## 0.3.0 — 01/12/2026
 
-- Schema 3: tabela de documentos com metadados tipados (`tipo`, `uf`, `ano`, `versao`, `revogada`) e índice FTS por artigo, com linhas e preâmbulo pesquisável. Índices v0.1.0 e v0.2.0 precisam ser reconstruídos.
+- Schema 4: tabela de documentos com metadados tipados (`tipo`, `uf`, `ano`, `versao`, `revogada`) e índice FTS por artigo, com linhas e preâmbulo pesquisável. Índices de schema 1, 2 ou 3 precisam ser reconstruídos.
 - Leitura do índice Git em fluxo (`git ls-files -s -t -z`); entradas skip-worktree de checkout sparse são ignoradas. A CLI não monta o manifest completo em memória.
 - Busca com `--tipo`, `--uf`, `--ano`, `--versao`, `--excluir-revogadas`, `--offset` e `--jsonl`; consultas de número de artigo (`Art. 5º`) priorizam o dispositivo correspondente.
 - Comando `info` mostra commit, contagem, data de construção e schema do índice.
@@ -11,6 +11,12 @@
 - Erro acionável para checkout com CRLF, tratamento de BOM e limite de tamanho do frontmatter.
 - Empacotamento: skills instaladas em `share/juridico-open/skills`, metadados e licença no wheel, versão única entre pacote e `pyproject.toml`.
 - `ruff` no CI, smoke test do wheel e instalação limpa; workflow de sincronização persiste credenciais para o push e tem teste com remoto local.
+
+- `fetch` por presets, leitura de corpus ou índice, modos de busca e prefixo de caminho.
+- MCP somente leitura com ferramentas em português e inglês, limites de resposta e revisão do corpus conferida a cada verificação.
+- `download-index` valida checksum e compatibilidade antes de substituir o índice local. Workflow publica artefatos `indice-v4-*` para Constituição, federal e jurisprudência.
+- Nove skills com normas de partida e caminhos verificados; dezesseis casos para avaliação heurística de respostas.
+- 84 testes de integração e CI em Python 3.11–3.14; construção do wheel também a partir do pacote-fonte, com o manifesto das skills incluído.
 
 ## 0.2.0 — 01/12/2026
 
