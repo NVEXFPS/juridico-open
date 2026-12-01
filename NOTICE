@@ -1,5 +1,11 @@
 Upstream: https://github.com/ctresb/leis
 Scripts upstream: Copyright (c) 2026 João Davi, MIT (see data/leis/LICENSE).
-A licença upstream distingue os scripts dos textos de atos oficiais.
 O acervo é preservado em submódulo, sem relicenciamento pelo Jurídico Open.
 Código e skills próprios: MIT. Nenhuma afiliação ou endosso do autor upstream é presumido.
+
+Nota de referência legal (conferida em 01/12/2026): a exclusão de proteção autoral
+para textos de tratados ou convenções, leis, decretos, regulamentos, decisões
+judiciais e demais atos oficiais está no art. 8º, IV, da Lei nº 9.610/1998.
+Fonte: https://www.planalto.gov.br/ccivil_03/leis/l9610.htm
+A licença upstream menciona o inciso I; esta nota registra a referência correta
+sem alterar o arquivo original ou estender a exclusão a outros conteúdos.

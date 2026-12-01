@@ -4,3 +4,7 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+
+# Internal working notes belong outside the public repository.
+docs/ledger.md
+docs/superpowers/

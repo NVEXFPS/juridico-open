@@ -12,12 +12,12 @@ class GitProvenanceTests(unittest.TestCase):
    root=Path(td)/'repo';root.mkdir();db=Path(td)/'index.sqlite'
    def git(*args): return subprocess.check_output(['git','-C',str(root),*args],text=True,stderr=subprocess.DEVNULL).strip()
    git('init','-b','main');git('config','user.name','Test');git('config','user.email','test@example.org')
-   (root/'.gitignore').write_text('private.md\n');(root/'law.md').write_text('Official text')
+   (root/'.gitignore').write_text('private.md\n');(root/'constituicao.md').write_text('Official text')
    git('add','.');git('commit','-m','first');(root/'private.md').write_text('secret contaminant')
    with patch('sys.argv',['juridico-open','index','--corpus',str(root),'--output',str(db)]): self.assertEqual(main(),0)
    from juridico_open.core import search
    self.assertEqual(search(db,'contaminant'),[])
-   git('update-index','--assume-unchanged','law.md');(root/'law.md').write_text('forged official text')
+   git('update-index','--assume-unchanged','constituicao.md');(root/'constituicao.md').write_text('forged official text')
    with patch('sys.argv',['juridico-open','index','--corpus',str(root),'--output',str(db)]):
     with self.assertRaises(SystemExit) as error: main()
    self.assertEqual(error.exception.code,2)

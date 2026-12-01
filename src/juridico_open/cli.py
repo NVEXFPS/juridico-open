@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import subprocess
 import sqlite3
-from .core import build_index, search, verify_reference
+from .core import build_index, search, verify_reference, get_article
 
 def revision(root):
     top = subprocess.check_output(['git','-C',str(root),'rev-parse','--show-toplevel'],text=True).strip()
@@ -31,11 +31,13 @@ def main():
     sub = parser.add_subparsers(dest='command',required=True)
     i=sub.add_parser('index');i.add_argument('--corpus',type=Path,required=True);i.add_argument('--output',type=Path,required=True)
     s=sub.add_parser('search');s.add_argument('--index',type=Path,required=True);s.add_argument('--query',required=True);s.add_argument('--limit',type=int,default=10)
+    a=sub.add_parser('article');a.add_argument('--index',type=Path,required=True);a.add_argument('--path',required=True);a.add_argument('--number',required=True)
     v=sub.add_parser('verify');v.add_argument('--corpus',type=Path,required=True);v.add_argument('--reference',type=Path,required=True)
     args=parser.parse_args()
     try:
         if args.command=='index': result=build_index(args.corpus,args.output,revision(args.corpus),manifest(args.corpus))
         elif args.command=='search': result=search(args.index,args.query,args.limit)
+        elif args.command=='article': result=get_article(args.index,args.path,args.number)
         else:
             ref=json.loads(args.reference.read_text())
             if not isinstance(ref,dict) or not all(isinstance(ref.get(k),str) for k in ('path','commit','sha256')):
