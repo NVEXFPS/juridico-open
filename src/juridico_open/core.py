@@ -9,6 +9,35 @@ import sqlite3
 import tempfile
 import yaml
 
+FRONT_MATTER = re.compile(r'\A---[ \t]*\r?\n(.*?)\r?\n(?:---|\.\.\.)[ \t]*\r?\n', re.DOTALL)
+# Metadata keys that carry provenance/URLs rather than searchable legal content.
+_UNSEARCHABLE_KEYS = {'fonte', 'source', 'url', 'source_url'}
+
+def _front_matter(text: str, relative_path: str) -> tuple[dict, str]:
+    match = FRONT_MATTER.match(text)
+    if not match:
+        return {}, text
+    try:
+        metadata = yaml.safe_load(match.group(1)) or {}
+    except yaml.YAMLError as exc:
+        raise ValueError(f'Invalid YAML: {relative_path}') from exc
+    if not isinstance(metadata, dict):
+        raise ValueError(f'Expected mapping: {relative_path}')
+    return metadata, text[match.end():]
+
+def _searchable_metadata(metadata: dict) -> str:
+    parts = []
+    for key, value in metadata.items():
+        if key.lower() in _UNSEARCHABLE_KEYS:
+            continue
+        if isinstance(value, str):
+            parts.append(value)
+        elif isinstance(value, (int, float)):
+            parts.append(str(value))
+        elif isinstance(value, (list, tuple)):
+            parts.extend(str(item) for item in value if isinstance(item, (str, int, float)))
+    return '\n'.join(parts)
+
 def read_document(root: Path, relative_path: str, commit: str, blob: str | None = None) -> dict:
     root = root.resolve()
     rel = Path(relative_path)
@@ -22,20 +51,13 @@ def read_document(root: Path, relative_path: str, commit: str, blob: str | None 
     raw = candidate.read_bytes()
     if blob is not None and hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest() != blob:
         raise ValueError(f'Content differs from Git revision: {relative_path}')
-    text = raw.decode('utf-8')
-    metadata = {}
-    if text.startswith('---\n'):
-        parts = text.split('\n---', 1)
-        if len(parts) != 2:
-            raise ValueError(f'Unterminated YAML: {relative_path}')
-        try:
-            metadata = yaml.safe_load(parts[0][4:]) or {}
-        except yaml.YAMLError as exc:
-            raise ValueError(f'Invalid YAML: {relative_path}') from exc
-        if not isinstance(metadata, dict):
-            raise ValueError(f'Expected mapping: {relative_path}')
+    try:
+        text = raw.decode('utf-8')
+    except UnicodeDecodeError as exc:
+        raise ValueError(f'Not UTF-8: {relative_path}') from exc
+    metadata, body = _front_matter(text, relative_path)
     return dict(path=rel.as_posix(), commit=commit, sha256=hashlib.sha256(raw).hexdigest(),
-                source_url=metadata.get('fonte'), metadata=metadata, text=text)
+                source_url=metadata.get('fonte'), metadata=metadata, text=body)
 
 def build_index(root: Path, destination: Path, commit: str, manifest: dict | None = None) -> dict:
     if not re.fullmatch(r'[0-9a-f]{40}', commit):
@@ -46,7 +68,7 @@ def build_index(root: Path, destination: Path, commit: str, manifest: dict | Non
     count = 0
     try:
         with closing(sqlite3.connect(temporary)) as db:
-            db.execute('CREATE VIRTUAL TABLE documents USING fts5(text, reference UNINDEXED)')
+            db.execute('CREATE VIRTUAL TABLE documents USING fts5(text, meta, reference UNINDEXED)')
             for path in sorted(root.rglob('*.md')):
                 if '.git' in path.relative_to(root).parts:
                     continue
@@ -55,7 +77,8 @@ def build_index(root: Path, destination: Path, commit: str, manifest: dict | Non
                     continue
                 doc = read_document(root, relative, commit, manifest[relative] if manifest is not None else None)
                 body = doc.pop('text')
-                db.execute('INSERT INTO documents VALUES (?, ?)', (body, json.dumps(doc, default=str, ensure_ascii=False)))
+                meta = _searchable_metadata(doc['metadata'])
+                db.execute('INSERT INTO documents VALUES (?, ?, ?)', (body, meta, json.dumps(doc, default=str, ensure_ascii=False)))
                 count += 1
             db.commit()
         os.replace(temporary, destination)

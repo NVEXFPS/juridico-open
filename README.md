@@ -45,6 +45,14 @@ Para clone integral desde o início: `git clone --recurse-submodules https://git
 
 A busca literal usa palavras unidas por AND, sem aceitar operadores FTS do usuário. Saída JSON contém `path`, `commit`, `sha256`, `source_url`, `metadata` e `snippet`. O trecho é uma pista: leia o documento completo. Fonte ausente permanece `null`. Referências a artigos só devem ser produzidas após localizar o dispositivo no texto.
 
+Para ler um documento com proveniência (checkout limpo obrigatória):
+
+```sh
+juridico-open read --corpus data/leis --path constituição.md
+```
+
+A busca também encontra termos no front matter (título, ementa), exceto campos de URL/fonte. `verify` aceita `--reference -` para ler o JSON de referência do stdin.
+
 Salve um objeto de resultado em `.cache/reference.json`:
 
 ```sh

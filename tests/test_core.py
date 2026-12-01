@@ -1,6 +1,5 @@
-import tempfile, unittest, hashlib, sqlite3
+import tempfile, unittest, hashlib
 from pathlib import Path
-from unittest.mock import patch
 from juridico_open.core import read_document, build_index, search, verify_reference
 
 class CoreTests(unittest.TestCase):
@@ -36,4 +35,24 @@ class CoreTests(unittest.TestCase):
  def test_wrong_revision(self):
   d=read_document(self.root,'lei.md','a'*40)
   self.assertFalse(verify_reference(self.root,d,'b'*40))
+ def test_non_utf8_names_file(self):
+  (self.root/'latin.md').write_bytes(b'Legisla\xe7\xe3o')
+  with self.assertRaises(ValueError) as error: read_document(self.root,'latin.md','a'*40)
+  self.assertIn('latin.md',str(error.exception))
+ def test_front_matter_variants(self):
+  (self.root/'crlf.md').write_bytes(b'---\r\ntitulo: CRLF\r\n---\r\nCorpo')
+  d=read_document(self.root,'crlf.md','a'*40)
+  self.assertEqual(d['metadata']['titulo'],'CRLF');self.assertEqual(d['text'],'Corpo')
+  (self.root/'dots.md').write_text('---\ntitulo: Fim\ndescricao: |\n  ---\n  linha\n...\nDepois')
+  d=read_document(self.root,'dots.md','a'*40)
+  self.assertEqual(d['metadata']['descricao'],'---\nlinha');self.assertEqual(d['text'],'Depois')
+  (self.root/'open.md').write_text('---\nsem fechamento\ncorpo')
+  d=read_document(self.root,'open.md','a'*40)
+  self.assertEqual(d['metadata'],{});self.assertIn('sem fechamento',d['text'])
+ def test_metadata_searchable(self):
+  (self.root/'meta.md').write_text('---\ntitulo: Lei da improbidade administrativa\nfonte: https://example.org/x\n---\nCorpo sem termos.')
+  build_index(self.root,self.db,'a'*40)
+  hits=search(self.db,'improbidade')
+  self.assertTrue(any(h['path']=='meta.md' for h in hits))
+  self.assertEqual(search(self.db,'example.org'),[])
 if __name__=='__main__': unittest.main()
