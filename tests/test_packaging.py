@@ -32,9 +32,7 @@ class PackagingTests(unittest.TestCase):
     def test_every_skill_is_installed_under_share(self):
         entries = dict(manifest()["skills_data_files"](ROOT / "skills"))
         names = {path.parent.name for path in (ROOT / "skills").glob("*/SKILL.md")}
-        self.assertEqual(
-            set(entries), {f"share/juridico-open/skills/{name}" for name in names}
-        )
+        self.assertEqual(set(entries), {f"share/juridico-open/skills/{name}" for name in names})
         for sources in entries.values():
             self.assertEqual([Path(source).name for source in sources], ["SKILL.md"])
             self.assertTrue((ROOT / sources[0]).is_file())

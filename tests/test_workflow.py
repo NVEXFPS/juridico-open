@@ -2,6 +2,7 @@
 
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,9 +15,7 @@ BRANCH = f"automation/upstream-{NEW_SHA}"
 
 
 def workflow_script() -> str:
-    path = Path(
-        os.environ.get("WORKFLOW_UNDER_TEST", ROOT / ".github/workflows/sync-upstream.yml")
-    )
+    path = Path(os.environ.get("WORKFLOW_UNDER_TEST", ROOT / ".github/workflows/sync-upstream.yml"))
     steps = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]["update"]["steps"]
     return next(step["run"] for step in steps if step.get("name") == "Open update PR")
 
@@ -51,11 +50,10 @@ class RepoFixture:
 
     def create(self):
         (self.root / "bin").mkdir()
+        (self.root / "bin" / "python").symlink_to(sys.executable)
         gh = self.root / "bin" / "gh"
         gh.write_text(
-            "#!/bin/sh\n"
-            'echo "$*" >> "$GH_LOG"\n'
-            'if [ "$2" = list ]; then echo "$PR_COUNT"; fi\n'
+            '#!/bin/sh\necho "$*" >> "$GH_LOG"\nif [ "$2" = list ]; then echo "$PR_COUNT"; fi\n'
         )
         gh.chmod(0o755)
         self.git("init", "--bare", "-b", "main", str(self.remote), cwd=self.root)
@@ -94,9 +92,7 @@ class WorkflowTests(unittest.TestCase):
             repo = RepoFixture(Path(td))
             repo.create()
             repo.run("0")
-            self.assertEqual(
-                repo.git("show", f"{BRANCH}:file.txt", cwd=repo.remote), "alterado"
-            )
+            self.assertEqual(repo.git("show", f"{BRANCH}:file.txt", cwd=repo.remote), "alterado")
             self.assertIn(
                 "synchronize upstream",
                 repo.git("log", "-1", "--format=%s", BRANCH, cwd=repo.remote),
