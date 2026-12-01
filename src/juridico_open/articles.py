@@ -22,7 +22,7 @@ def body_start_line(text: str) -> int:
     lines = text.splitlines()
     if lines and lines[0] == "---":
         for index in range(1, len(lines)):
-            if lines[index] == "---":
+            if lines[index] in {"---", "..."}:
                 return index + 2
     return 1
 

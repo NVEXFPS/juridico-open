@@ -70,7 +70,7 @@ def _parse_frontmatter(text: str, relative_path: str) -> tuple[dict, int]:
     if not lines or lines[0].strip() != "---":
         return {}, 1
     for index in range(1, len(lines)):
-        if lines[index].strip() == "---":
+        if lines[index] in {"---", "..."}:
             header = "\n".join(lines[1:index])
             if len(header.encode("utf-8", "replace")) > MAX_FRONTMATTER_BYTES:
                 raise ValueError(f"Frontmatter too large: {relative_path}")
@@ -105,7 +105,10 @@ def read_document(
                 "rode `git config core.autocrlf false` e refaça o checkout)"
             )
         raise ValueError(f"Content differs from Git revision: {relative_path}{hint}")
-    text = raw.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+    try:
+        text = raw.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"Not UTF-8: {relative_path}") from exc
     metadata, _ = _parse_frontmatter(text, relative_path)
     source = metadata.get("fonte")
     source_origin = "frontmatter" if source else None

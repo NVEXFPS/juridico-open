@@ -71,6 +71,14 @@ juridico-open article --index .cache/index.sqlite --path constituicao.md --numbe
 
 Retorna o texto, `line_start`, `line_end`, `section` e a proveniência do documento. Se a numeração se repetir (por exemplo, no ADCT), retorna todas as ocorrências; não escolhe a aplicável ao caso. A extração reconhece cabeçalhos no início da linha (`Art. 1º`, `**Art. 10.**`, `Art. 1º-A`); formatos não reconhecidos exigem leitura integral. Não consolida redações históricas nem interpreta tachados. A verificação também confere texto e linhas dos resultados de artigo.
 
+Para ler um documento com proveniência (checkout limpo obrigatória):
+
+```sh
+juridico-open read --corpus data/leis --path constituição.md
+```
+
+A busca também encontra termos no front matter (título, ementa), exceto campos de URL/fonte. `verify` aceita `--reference -` para ler o JSON de referência do stdin.
+
 Salve um objeto de resultado em `.cache/reference.json`:
 
 ```sh
