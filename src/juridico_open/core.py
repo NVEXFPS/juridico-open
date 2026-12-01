@@ -126,6 +126,8 @@ def build_index(root: Path, destination: Path, commit: str, manifest: dict | Non
                        "text, title, path UNINDEXED, reference UNINDEXED, "
                        "tokenize='unicode61 remove_diacritics 2')")
             db.execute('CREATE TABLE info (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+            db.execute('CREATE TABLE articles (path TEXT NOT NULL, article TEXT, occurrence INTEGER, '
+                       'docid INTEGER NOT NULL)')
             for path in sorted(root.rglob('*.md')):
                 relative = path.relative_to(root).as_posix()
                 if '.git' in Path(relative).parts or not _selected(relative, include, include_staging):
@@ -140,11 +142,14 @@ def build_index(root: Path, destination: Path, commit: str, manifest: dict | Non
                     reference = dict(doc, article=chunk['article'], occurrence=chunk['occurrence'],
                                      section=chunk['section'], line=chunk['line'],
                                      article_sha256=chunk['article_sha256'])
-                    db.execute('INSERT INTO documents VALUES (?, ?, ?, ?)',
-                               (chunk['text'], title, relative,
-                                json.dumps(reference, default=str, ensure_ascii=False)))
+                    cursor = db.execute('INSERT INTO documents VALUES (?, ?, ?, ?)',
+                                        (chunk['text'], title, relative,
+                                         json.dumps(reference, default=str, ensure_ascii=False)))
+                    db.execute('INSERT INTO articles VALUES (?, ?, ?, ?)',
+                               (relative, chunk['article'], chunk['occurrence'], cursor.lastrowid))
                     articles += 1
                 documents += 1
+            db.execute('CREATE INDEX articles_lookup ON articles (path, article, occurrence)')
             db.executemany('INSERT INTO info VALUES (?, ?)', [
                 ('schema_version', SCHEMA_VERSION), ('commit', commit),
                 ('documents', str(documents)), ('articles', str(articles))])
@@ -182,8 +187,6 @@ def search(index: Path, query: str, limit: int = 10, mode: str = 'all', path_pre
     literal = _fts_query(query, mode)
     if literal is None:
         return []
-    if index_info(index).get('schema_version') != SCHEMA_VERSION:
-        raise ValueError('Index built by an older version; run "juridico-open index" again')
     sql = ("SELECT reference, snippet(documents,0,'[',']',' … ',40) FROM documents "
            "WHERE documents MATCH ?")
     params: list = [literal]
@@ -193,9 +196,53 @@ def search(index: Path, query: str, limit: int = 10, mode: str = 'all', path_pre
         params.append(escaped + '%')
     sql += ' ORDER BY bm25(documents, 1.0, 4.0) LIMIT ?'
     params.append(limit)
-    with closing(sqlite3.connect(index.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+    with closing(_open_index(index)) as db:
         rows = db.execute(sql, params)
         return [dict(json.loads(ref), snippet=snippet) for ref, snippet in rows]
+
+
+def _open_index(index: Path) -> sqlite3.Connection:
+    if not index.exists():
+        raise ValueError(f'Index not found: {index}')
+    db = sqlite3.connect(index.resolve().as_uri() + '?mode=ro', uri=True)
+    try:
+        version = dict(db.execute('SELECT key, value FROM info')).get('schema_version')
+    except sqlite3.OperationalError:
+        version = '1'
+    if version != SCHEMA_VERSION:
+        db.close()
+        raise ValueError('Index built by an older version; run "juridico-open index" again')
+    return db
+
+
+def read_from_index(index: Path, relative_path: str, article: str | None = None,
+                    occurrence: int | None = None) -> dict:
+    """Read an article from the index alone (no corpus checkout needed).
+
+    The text is the one captured at indexing time; provenance fields say which commit and
+    file hash it came from. Use read_article with a corpus checkout to re-check the file.
+    """
+    with closing(_open_index(index)) as db:
+        rows = db.execute('SELECT a.article, a.occurrence, d.text, d.reference FROM articles a '
+                          'JOIN documents d ON d.rowid = a.docid WHERE a.path = ? ORDER BY a.docid',
+                          (relative_path,)).fetchall()
+    if not rows:
+        raise ValueError(f'Path not in index: {relative_path}')
+    reference = json.loads(rows[0][3])
+    doc = {key: reference[key] for key in ('path', 'commit', 'sha256', 'source_url', 'metadata')}
+    doc['origem_do_texto'] = 'indice'
+    if article is None:
+        doc['articles'] = [dict(article=a, occurrence=o, line=json.loads(ref)['line'])
+                           for a, o, _text, ref in rows if a]
+        return doc
+    label = normalize_article(article)
+    doc['matches'] = []
+    for a, o, text, ref in rows:
+        if a == label and (occurrence is None or o == occurrence):
+            item = json.loads(ref)
+            doc['matches'].append(dict(article=a, occurrence=o, section=item['section'], line=item['line'],
+                                       text=text, article_sha256=item['article_sha256']))
+    return doc
 
 
 def read_article(root: Path, relative_path: str, commit: str, article: str | None = None,

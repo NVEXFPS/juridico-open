@@ -4,7 +4,7 @@ from pathlib import Path
 import sqlite3
 import subprocess
 
-from .core import SEARCH_MODES, build_index, index_info, read_article, search, verify_reference
+from .core import SEARCH_MODES, build_index, index_info, read_article, read_from_index, search, verify_reference
 
 
 def revision(root: Path) -> str:
@@ -57,7 +57,9 @@ def build_parser() -> argparse.ArgumentParser:
     find.add_argument('--path', help='Restringe a um prefixo de caminho, ex.: federal/leis-ordinarias/1990/lei-8078')
 
     read = sub.add_parser('read', help='Lê um artigo completo (ou lista os artigos) de uma norma')
-    read.add_argument('--corpus', type=Path, required=True)
+    source = read.add_mutually_exclusive_group(required=True)
+    source.add_argument('--corpus', type=Path, help='Checkout do acervo (confere o arquivo no Git)')
+    source.add_argument('--index', type=Path, help='Só o índice (texto capturado na indexação)')
     read.add_argument('--path', required=True)
     read.add_argument('--article', help='Ex.: 7, 510-A, 1.052; omita para listar artigos')
     read.add_argument('--occurrence', type=int, help='Quando a numeração reinicia no arquivo (ex.: ADCT)')
@@ -66,12 +68,17 @@ def build_parser() -> argparse.ArgumentParser:
     verify.add_argument('--corpus', type=Path, required=True)
     verify.add_argument('--reference', type=Path, required=True)
 
+    download = sub.add_parser('download-index', help='Baixa o índice pronto publicado nas releases')
+    download.add_argument('--output', type=Path, default=Path('.cache/index.sqlite'))
+    download.add_argument('--tag', help='Release específica (padrão: a mais recente indice-*)')
+
     info = sub.add_parser('info', help='Mostra revisão e contagens do índice')
     info.add_argument('--index', type=Path, required=True)
 
     mcp = sub.add_parser('mcp', help='Servidor MCP somente leitura (stdio) para agentes')
     mcp.add_argument('--index', type=Path, required=True)
-    mcp.add_argument('--corpus', type=Path, required=True)
+    mcp.add_argument('--corpus', type=Path,
+                     help='Checkout do acervo; sem ele, lê artigos do índice e não verifica referências')
     return parser
 
 
@@ -83,6 +90,15 @@ def run(args) -> object:
         return search(args.index, args.query, args.limit, args.mode, args.path)
     if args.command == 'info':
         return index_info(args.index)
+    if args.command == 'download-index':
+        from .download import CHECKSUM, ASSET, download_index, release_assets
+        assets = release_assets(tag=args.tag)
+        if ASSET not in assets or CHECKSUM not in assets:
+            raise ValueError(f"Release {assets['tag']} has no index asset")
+        result = download_index(assets[ASSET], assets[CHECKSUM], args.output)
+        return dict(result, tag=assets['tag'], **index_info(args.output))
+    if args.command == 'read' and args.index:
+        return read_from_index(args.index, args.path, args.article, args.occurrence)
     if args.command == 'read':
         files = manifest(args.corpus)
         if args.path not in files:

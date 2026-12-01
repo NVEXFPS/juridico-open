@@ -4,8 +4,8 @@ import sqlite3
 import tempfile
 import unittest
 
-from juridico_open.core import (build_index, normalize_article, read_article, search, split_articles,
-                                verify_reference)
+from juridico_open.core import (build_index, normalize_article, read_article, read_from_index, search,
+                                split_articles, verify_reference)
 
 NORMA = """---
 titulo: "Decreto-Lei sintético nº 1"
@@ -104,6 +104,19 @@ class ArticleTests(unittest.TestCase):
         self.assertFalse(verify_reference(self.root, dict(ref, article='9999'), 'a' * 40))
         self.assertFalse(verify_reference(self.root, dict(ref, article_sha256='0' * 64), 'a' * 40))
         json.dumps(ref)  # referências permanecem serializáveis
+
+    def test_read_from_index_matches_corpus(self):
+        build_index(self.root, self.db, 'a' * 40)
+        from_index = read_from_index(self.db, 'federal/norma.md', '510-A')
+        from_corpus = read_article(self.root, 'federal/norma.md', 'a' * 40, '510-A')
+        self.assertEqual(from_index['matches'], from_corpus['matches'])
+        self.assertEqual(from_index['sha256'], from_corpus['sha256'])
+        self.assertEqual(from_index['origem_do_texto'], 'indice')
+        listing = read_from_index(self.db, 'federal/norma.md')
+        self.assertEqual([a['article'] for a in listing['articles']], ['1', '1', '7', '510-A', '1052'])
+        self.assertEqual(len(read_from_index(self.db, 'federal/norma.md', '1', occurrence=2)['matches']), 1)
+        with self.assertRaises(ValueError):
+            read_from_index(self.db, '_fonte/auditoria/copia.md')
 
     def test_old_index_is_rejected(self):
         with sqlite3.connect(self.db) as db:

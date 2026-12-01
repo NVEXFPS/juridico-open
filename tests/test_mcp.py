@@ -84,6 +84,13 @@ class McpTests(unittest.TestCase):
         self.assertEqual(lines[0]['error']['code'], -32700)
         self.assertEqual(lines[1]['result'], {})
 
+    def test_index_only_mode(self):
+        server = Server(self.db, None)
+        article = server.call('ler_artigo', {'caminho': 'lei.md', 'artigo': '1'})
+        self.assertIn('repouso semanal', article['matches'][0]['text'])
+        with self.assertRaises(ValueError):
+            server.call('verificar_referencia', {'referencia': {'path': 'lei.md', 'commit': 'a', 'sha256': 'b'}})
+
     def test_stale_index_warning(self):
         server = Server(self.db, self.root, revision='b' * 40, manifest=manifest(self.root))
         self.assertIn('reindexe', server.call('buscar_legislacao', {'consulta': 'repouso'})['aviso_indice'])

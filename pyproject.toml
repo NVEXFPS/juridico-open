@@ -8,6 +8,18 @@ description = "Legislação rastreável e skills para agentes jurídicos brasile
 requires-python = ">=3.11"
 dependencies = ["PyYAML>=6.0.2,<7"]
 license = "MIT"
+readme = "README.md"
+keywords = ["direito", "legislação", "brasil", "mcp", "agentes", "llm", "lgpd", "clt"]
+classifiers = [
+  "Natural Language :: Portuguese (Brazilian)",
+  "Programming Language :: Python :: 3",
+  "Topic :: Text Processing :: Indexing",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Legal Industry",
+]
+[project.urls]
+Homepage = "https://github.com/criptogus/juridico-open"
+Issues = "https://github.com/criptogus/juridico-open/issues"
 [project.scripts]
 juridico-open = "juridico_open.cli:main"
 [tool.setuptools.packages.find]

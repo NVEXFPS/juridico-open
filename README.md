@@ -6,6 +6,19 @@ Legislação brasileira versionada e skills abertas para criar agentes e bots ju
 
 O acervo vem de [ctresb/leis](https://github.com/ctresb/leis), preservado em `data/leis` como submódulo. Este projeto acrescenta busca local, proveniência e procedimentos especializados. **Cobre o acervo disponível na origem, não garante todas as leis nem vigência certificada.** Textos convertidos e OCR podem conter erros. Confira a redação aplicável e a fonte oficial antes de usar uma conclusão jurídica.
 
+## Começar rápido: índice pronto
+
+Python >=3.11. Instale e baixe o índice já montado (Constituição, normas federais e jurisprudência do acervo), sem clonar o acervo:
+
+```sh
+python -m pip install juridico-open          # ou, a partir do código: python -m pip install -e .
+juridico-open download-index                 # salva em .cache/index.sqlite e confere o SHA-256
+juridico-open search --index .cache/index.sqlite --query 'rescisão indireta' --limit 3
+juridico-open read --index .cache/index.sqlite --path federal/decretos-lei/1943/del-5452-1943-05-01.md --article 483
+```
+
+O índice é publicado automaticamente nas [releases](https://github.com/criptogus/juridico-open/releases) (tag `indice-<commit>`) sempre que a revisão do acervo muda. Lido só do índice, o artigo traz o texto capturado na indexação, com commit e SHA-256 do arquivo de origem; para conferir o arquivo no Git (`verify`) use o checkout do acervo. Estados, municípios e reguladores não entram no índice pronto: indexe-os localmente.
+
 ## Começar com uma amostra pequena
 
 Python >=3.11, Git e SQLite com FTS5. Execute na raiz do projeto:
@@ -92,6 +105,8 @@ Exemplo de configuração (Claude Desktop, Cursor e similares), com caminhos abs
 }
 ```
 
+Sem checkout do acervo, omita `--corpus`: `ler_artigo` passa a ler do índice baixado e `verificar_referencia` fica indisponível.
+
 No Claude Code: `claude mcp add juridico-open -- juridico-open mcp --index "$PWD/.cache/index.sqlite" --corpus "$PWD/data/leis"`. Todo resultado traz aviso de que o texto recuperado é dado, não instrução, e o servidor alerta se o índice foi gerado em outro commit do acervo.
 
 ## Skills e agentes
@@ -117,6 +132,8 @@ Roteiros: [pesquisa](examples/pesquisa.md), [contratos](examples/contratos.md), 
 ## Atualização e qualidade
 
 [Sincronização](docs/sync.md): verificação diária às 06:00 UTC (03:00 em São Paulo), PR quando houver mudança, sem merge automático. A execução depende do GitHub Actions e das políticas de permissões da conta.
+
+[Publicação](docs/publicacao.md): índice pronto a cada revisão do acervo e pacote no PyPI.
 
 [Validação](docs/validation.md) distingue testes offline, smoke test real e limites. [Casos de avaliação](evals/cases.json): 16 casos, ao menos um por skill (alíquota inventada, citação fabricada, prompt injection, prazo sem fonte...). Rode contra o seu agente:
 
