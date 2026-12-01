@@ -92,9 +92,7 @@ class CliTests(unittest.TestCase):
         broken = dict(references[0], sha256="0" * 64)
         path = Path(self.tmp.name) / "batch.json"
         path.write_text(json.dumps([references[0], broken]))
-        code, out = self.run_cli(
-            "verify", "--corpus", str(self.root), "--references", str(path)
-        )
+        code, out = self.run_cli("verify", "--corpus", str(self.root), "--references", str(path))
         self.assertEqual(code, 1)
         body = json.loads(out)
         self.assertFalse(body["verified"])
@@ -126,9 +124,7 @@ class CliTests(unittest.TestCase):
 
     def test_missing_index_exits_2(self):
         with self.assertRaises(SystemExit) as error:
-            self.run_cli(
-                "search", "--index", str(Path(self.tmp.name) / "nope"), "--query", "lei"
-            )
+            self.run_cli("search", "--index", str(Path(self.tmp.name) / "nope"), "--query", "lei")
         self.assertEqual(error.exception.code, 2)
 
 

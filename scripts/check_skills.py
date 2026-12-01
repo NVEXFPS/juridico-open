@@ -27,8 +27,7 @@ def main() -> int:
     names = [skill["name"] for skill in skills]
     assert len(names) == len(set(names)), f"Nomes duplicados: {names}"
     print(
-        f"{len(files)} skills: frontmatter válido "
-        "(não é certificação jurídica nem comportamental)"
+        f"{len(files)} skills: frontmatter válido (não é certificação jurídica nem comportamental)"
     )
     return 0
 
