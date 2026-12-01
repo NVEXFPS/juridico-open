@@ -8,3 +8,4 @@
 - Revisão final independente: três achados materiais, corrigidos com regressões; suíte 12/12 GREEN. Sem achados menores adiados.
 - JEV gate indisponível: Could not start Jev CLI. Não houve aprovação JEV.
 - Decisão: conta pessoal autenticada criptogus como destino, conforme autorização para seguir até o fim; não houve escolha de organização pelo usuário.
+- Publicado em https://github.com/criptogus/juridico-open; CI 3.11/3.14 e instalação em clone limpo aprovados. Primeira sincronização remota passou, sem mudança upstream.

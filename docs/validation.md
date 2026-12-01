@@ -26,3 +26,13 @@ Não foi indexado nem auditado todo o acervo. O índice da amostra inclui docume
 As skills foram inspecionadas e verificadas estruturalmente; os casos de evals/cases.json não foram avaliados em LLMs ou por uma banca jurídica. Exemplos são roteiros de integração, não bots hospedados. Recuperação de PR foi testada por mocks; PR real só pode ser demonstrado quando existir uma mudança upstream.
 
 Resultados de Actions e publicação devem ser consultados diretamente no GitHub. Não interpretar testes locais como execução remota.
+
+## Publicação e CI
+
+Repositório público: https://github.com/criptogus/juridico-open
+
+CI remoto passou em Python 3.11 e 3.14: https://github.com/criptogus/juridico-open/actions/runs/46614584212
+
+Clone limpo do repositório publicado com instalação não editável: 12 testes e checker das nove skills passaram. A configuração deste repositório permite criação de PR por Actions; o padrão do token permanece somente leitura e o workflow de sincronização solicita as permissões específicas.
+
+Primeira sincronização remota concluída com sucesso: https://github.com/criptogus/juridico-open/actions/runs/46614606911 . Como a origem já estava na revisão fixada, nenhum PR de atualização era necessário. Criação de PR com mudança real continua não demonstrada; recuperação de branch sem PR foi testada com comandos simulados.

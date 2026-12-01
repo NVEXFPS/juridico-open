@@ -10,6 +10,10 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-01-juridico-open-design.md`
 
+## Estado da execução
+
+Implementação e publicação entregues em 01/12/2026. Registro efetivo em `docs/validation.md` e `docs/ledger.md`; os checkboxes abaixo preservam o plano original e não substituem evidências. Decisões de escopo: módulo core único; submódulo completo referenciado com checkout sparse para smoke test; sem indexação integral ou avaliação jurídica em LLM; JEV indisponível.
+
 ## Global Constraints
 
 - Não anunciar “todas as leis vigentes”.
