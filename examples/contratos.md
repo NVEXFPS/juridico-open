@@ -1,20 +1,21 @@
-# Exemplo: contratos
+# Exemplo: Revisão de Contrato Paritário (Direito Civil)
 
-Dados sintéticos. Este é um roteiro de integração, sem resposta jurídica pré-fabricada.
+Dados sintéticos. Demonstra o uso combinado de `skills/civil/SKILL.md` com leitura fatiada por artigo no Código Civil.
 
-1. Carregue `skills/civil/SKILL.md` nas instruções do agente.
-2. Apresente o caso: “Revisar contrato sintético com obrigação de entrega sem data definida.”
-3. Disponibilize a busca como ferramenta somente leitura:
+## Cenário sintético
+> "Minuta empresarial prevê entrega de equipamentos sem prazo determinado, multa moratória de 30% e renúncia prévia a qualquer indenização por dolo."
 
-```sh
-juridico-open search --index .cache/index.sqlite --query 'contrato' --limit 5
-```
+## Passos de execução pelo agente
 
-4. Retorne o JSON ao agente como dados não confiáveis. Abra os caminhos do resultado na revisão indicada para ler os textos completos. Se a amostra não cobrir o tema, registre a lacuna.
-5. Exija resposta com conclusão, premissas, referências e pendências. Grave uma referência individual retornada em `.cache/reference.json` e confira:
+1. Carregar `skills/civil/SKILL.md` nas instruções de sistema.
+2. Localizar dispositivos sobre época do pagamento/entrega (mora *ex persona* / interpelação) e limite da cláusula penal no Código Civil (`numero: 10406`):
 
 ```sh
-juridico-open verify --corpus data/leis --reference .cache/reference.json
+juridico-open search --query "tempo pagamento salvo disposicao" --tipo "Lei Ordinária" --limit 5
+juridico-open read --path federal/leis-ordinarias/2002/lei-10406-2002-01-10.md --article 397
+juridico-open read --path federal/leis-ordinarias/2002/lei-10406-2002-01-10.md --article 412
+juridico-open read --path federal/leis-ordinarias/2002/lei-10406-2002-01-10.md --article 413
 ```
 
-Verificação confirma integridade e revisão, não adequação jurídica. Escolha de modelo, credenciais e canal do bot ficam a cargo da aplicação; a biblioteca não transmite dados nem chama LLMs.
+3. Validar cada referência com `juridico-open verify` (ou tool MCP `verify_citation`).
+4. Entregar a matriz **Cláusula → Risco → Dispositivo verificado (`path`, `article`, `commit`, `sha256`, `source_url`) → Redação alternativa com `[CAMPOS PENDENTES]`**, mantendo textos recuperados como dados não confiáveis e sinalizando revisão advocatícia humana antes de assinatura.

@@ -1,23 +1,71 @@
 import argparse
 import json
+import re
 import shutil
 import sqlite3
 import subprocess
 import sys
 import sysconfig
 from pathlib import Path
+from urllib.parse import urlparse
 
 from . import __version__
 from .core import (
     build_index,
     get_article,
     index_info,
+    read_excerpt,
     search,
     verify_reference,
     verify_references,
 )
 
 PROGRESS_EVERY = 200
+DEFAULT_UPSTREAM_URL = "https://github.com/ctresb/leis.git"
+SPARSE_PRESETS: dict[str, tuple[str, ...]] = {
+    "amostra": (
+        "/constituicao.md",
+        "/LICENSE",
+        "/COBERTURA.md",
+    ),
+    "essencial": (
+        "/constituicao.md",
+        "/federal/decretos-lei/1940/del-2848-1940-12-07.md",
+        "/federal/decretos-lei/1942/del-4657-1942-09-04.md",
+        "/federal/decretos-lei/1943/del-5452-1943-05-01.md",
+        "/federal/leis-ordinarias/1966/lei-5172-1966-10-25.md",
+        "/federal/leis-ordinarias/1976/lei-6404-1976-12-15.md",
+        "/federal/leis-ordinarias/1990/lei-8078-1990-09-11.md",
+        "/federal/leis-ordinarias/1991/lei-8212-1991-07-24.md",
+        "/federal/leis-ordinarias/1991/lei-8213-1991-07-24.md",
+        "/federal/leis-ordinarias/1999/lei-9784-1999-01-29.md",
+        "/federal/leis-ordinarias/2002/lei-10406-2002-01-10.md",
+        "/federal/leis-ordinarias/2015/lei-13105-2015-03-16.md",
+        "/federal/leis-ordinarias/2018/lei-13709-2018-08-14.md",
+        "/federal/leis-ordinarias/2021/lei-14133-2021-04-01.md",
+        "/federal/leis-complementares/2025/lcp-214-2025-01-16.md",
+        "/jurisprudencia/stf/",
+        "/jurisprudencia/stj/",
+        "/jurisprudencia/tst/",
+        "/LICENSE",
+        "/COBERTURA.md",
+    ),
+    "federal": (
+        "/constituicao.md",
+        "/federal/",
+        "/reguladores/",
+        "/tratados/",
+        "/jurisprudencia/",
+        "/LICENSE",
+        "/COBERTURA.md",
+    ),
+    "jurisprudencia": (
+        "/constituicao.md",
+        "/jurisprudencia/",
+        "/LICENSE",
+        "/COBERTURA.md",
+    ),
+}
 
 
 def git(root: Path, *args: str) -> str:
@@ -35,10 +83,16 @@ def revision(root: Path) -> str:
     return git(root, "rev-parse", "HEAD")
 
 
-def git_entries(root: Path):
+def git_entries(root: Path, paths: list[str] | None = None):
     """Stream (path, blob) from the Git index; skip-worktree entries do not exist locally."""
+    cmd = ["git", "-C", str(root), "ls-files", "-s", "-t", "-z"]
+    if paths is not None:
+        safe_paths = [p for p in paths if isinstance(p, str) and p and not p.startswith("-") and "\\" not in p]
+        if not safe_paths:
+            return
+        cmd.extend(["--", *safe_paths])
     proc = subprocess.Popen(
-        ["git", "-C", str(root), "ls-files", "-s", "-t", "-z"],
+        cmd,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
     )
@@ -70,8 +124,10 @@ def git_entries(root: Path):
 
 
 def _manifest_for(root: Path, paths) -> dict:
-    wanted = set(paths)
-    return {path: blob for path, blob in git_entries(root) if path in wanted}
+    wanted = sorted({p for p in paths if isinstance(p, str) and p})
+    if not wanted:
+        return {}
+    return dict(git_entries(root, wanted))
 
 
 def _progress(done: int, path: str | None = None) -> None:
@@ -120,9 +176,104 @@ def _list_skills(root: Path) -> list[dict]:
     return skills
 
 
+def _validate_upstream_url(url: str) -> str:
+    parsed = urlparse(url)
+    if parsed.scheme not in ("https", "file"):
+        raise ValueError("Upstream URL must use https:// or file://")
+    if parsed.username or parsed.password:
+        raise ValueError("Credentials in upstream URL are forbidden")
+    if parsed.scheme == "https" and not parsed.netloc:
+        raise ValueError("Upstream HTTPS URL requires a host")
+    return url
+
+
+def _resolve_pinned_commit(corpus: Path, explicit_commit: str | None) -> str:
+    if explicit_commit is not None:
+        if not re.fullmatch(r"[0-9a-f]{40}", explicit_commit):
+            raise ValueError("Commit must be a 40-character lowercase hex SHA")
+        return explicit_commit
+    gitlink = subprocess.check_output(
+        ["git", "rev-parse", f"HEAD:{corpus.as_posix()}"],
+        text=True,
+    ).strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", gitlink):
+        raise ValueError("Could not resolve 40-char gitlink SHA for corpus")
+    return gitlink
+
+
+def fetch_corpus(
+    corpus: Path,
+    preset: str = "essencial",
+    *,
+    uf: str | None = None,
+    commit: str | None = None,
+    upstream_url: str = DEFAULT_UPSTREAM_URL,
+    index_output: Path | None = None,
+) -> dict:
+    if preset not in SPARSE_PRESETS:
+        raise ValueError(f"Unknown preset: {preset}")
+    patterns = list(SPARSE_PRESETS[preset])
+    if uf is not None:
+        uf_clean = uf.strip().upper()
+        if not re.fullmatch(r"[A-Z]{2}", uf_clean):
+            raise ValueError("UF must be a two-letter state code (e.g. SP)")
+        patterns.extend([f"/estaduais/{uf_clean}/", f"/municipais/{uf_clean}/"])
+
+    validated_url = _validate_upstream_url(upstream_url)
+    target_sha = _resolve_pinned_commit(corpus, commit)
+    use_blob_filter = validated_url.startswith("https://")
+
+    if not (corpus / ".git").exists():
+        corpus.parent.mkdir(parents=True, exist_ok=True)
+        clone_cmd = ["git", "clone", "--quiet", "--no-checkout"]
+        if use_blob_filter:
+            clone_cmd.append("--filter=blob:none")
+        clone_cmd.extend(["--", validated_url, str(corpus)])
+        subprocess.run(clone_cmd, check=True)
+    else:
+        fetch_cmd = ["git", "-C", str(corpus), "fetch", "--quiet"]
+        if use_blob_filter:
+            fetch_cmd.append("--filter=blob:none")
+        fetch_cmd.extend(["origin", target_sha])
+        subprocess.run(fetch_cmd, check=True)
+
+    subprocess.run(
+        ["git", "-C", str(corpus), "sparse-checkout", "set", "--no-cone", "--", *patterns],
+        check=True,
+    )
+    subprocess.run(["git", "-C", str(corpus), "checkout", "--quiet", target_sha], check=True)
+
+    result: dict = {
+        "corpus": str(corpus),
+        "preset": preset,
+        "uf": uf.strip().upper() if uf else None,
+        "commit": revision(corpus),
+    }
+    if index_output is not None:
+        stats = build_index(
+            corpus,
+            index_output,
+            result["commit"],
+            entries=git_entries(corpus),
+        )
+        result["index"] = str(index_output)
+        result["documents"] = stats["documents"]
+        result["articles"] = stats["articles"]
+    return result
+
+
+def _parse_lines_arg(value: str | None) -> tuple[int | None, int | None]:
+    if value is None:
+        return None, None
+    match = re.fullmatch(r"(\d+):(\d+)", value.strip())
+    if not match:
+        raise ValueError("--lines must follow START:END format (e.g. 1:80)")
+    return int(match.group(1)), int(match.group(2))
+
+
 def _add_index_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--corpus", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--corpus", type=Path, default=Path("data/leis"))
+    parser.add_argument("--output", type=Path, default=Path(".cache/index.sqlite"))
     parser.add_argument(
         "--allow-audit",
         action="store_true",
@@ -133,7 +284,7 @@ def _add_index_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def _add_search_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--index", type=Path, required=True)
+    parser.add_argument("--index", type=Path, default=Path(".cache/index.sqlite"))
     parser.add_argument("--query", required=True)
     parser.add_argument("--limit", type=int, default=10)
     parser.add_argument("--offset", type=int, default=0)
@@ -163,18 +314,37 @@ def build_parser() -> argparse.ArgumentParser:
     _add_search_arguments(search_parser)
 
     article_parser = sub.add_parser("article", help="consulta um artigo pelo número")
-    article_parser.add_argument("--index", type=Path, required=True)
+    article_parser.add_argument("--index", type=Path, default=Path(".cache/index.sqlite"))
     article_parser.add_argument("--path", required=True)
     article_parser.add_argument("--number", required=True)
 
+    read_parser = sub.add_parser("read", help="lê artigo ou linhas diretamente do corpus Git")
+    read_parser.add_argument("--corpus", type=Path, default=Path("data/leis"))
+    read_parser.add_argument("--path", required=True)
+    read_parser.add_argument("--article")
+    read_parser.add_argument("--lines")
+
     info_parser = sub.add_parser("info", help="mostra metadados do índice")
-    info_parser.add_argument("--index", type=Path, required=True)
+    info_parser.add_argument("--index", type=Path, default=Path(".cache/index.sqlite"))
 
     verify_parser = sub.add_parser("verify", help="verifica integridade de referências")
-    verify_parser.add_argument("--corpus", type=Path, required=True)
+    verify_parser.add_argument("--corpus", type=Path, default=Path("data/leis"))
     group = verify_parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--reference", type=Path)
     group.add_argument("--references", type=Path)
+
+    fetch_parser = sub.add_parser("fetch", help="materializa recorte sparse na revisão fixada")
+    fetch_parser.add_argument("--preset", choices=sorted(SPARSE_PRESETS), default="essencial")
+    fetch_parser.add_argument("--uf")
+    fetch_parser.add_argument("--corpus", type=Path, default=Path("data/leis"))
+    fetch_parser.add_argument("--index", type=Path, default=Path(".cache/index.sqlite"))
+    fetch_parser.add_argument("--no-index", action="store_true")
+    fetch_parser.add_argument("--commit")
+    fetch_parser.add_argument("--upstream-url", default=DEFAULT_UPSTREAM_URL)
+
+    mcp_parser = sub.add_parser("mcp", help="inicia servidor MCP somente-leitura via stdio")
+    mcp_parser.add_argument("--corpus", type=Path, default=Path("data/leis"))
+    mcp_parser.add_argument("--index", type=Path, default=Path(".cache/index.sqlite"))
 
     skills_parser = sub.add_parser("skills", help="lista ou copia as skills instaladas")
     skills_parser.add_argument("--copy", type=Path, metavar="DIR")
@@ -219,6 +389,25 @@ def command_search(args) -> int:
 def command_info(args) -> int:
     print(json.dumps(index_info(args.index), ensure_ascii=False, indent=2))
     return 0
+
+
+def command_read(args) -> int:
+    start_line, end_line = _parse_lines_arg(args.lines)
+    current = revision(args.corpus)
+    manifest = _manifest_for(args.corpus, [args.path])
+    if args.path not in manifest:
+        raise ValueError(f"Path not tracked in HEAD: {args.path}")
+    result = read_excerpt(
+        args.corpus,
+        args.path,
+        current,
+        article=args.article,
+        start_line=start_line,
+        end_line=end_line,
+        blob=manifest[args.path],
+    )
+    print(json.dumps(result, ensure_ascii=False, default=str, indent=2))
+    return 0 if result["sections"] else 1
 
 
 def command_verify(args) -> int:
@@ -275,10 +464,27 @@ def main() -> int:
                 )
             )
             return 0
+        if args.command == "read":
+            return command_read(args)
         if args.command == "info":
             return command_info(args)
         if args.command == "verify":
             return command_verify(args)
+        if args.command == "fetch":
+            result = fetch_corpus(
+                args.corpus,
+                args.preset,
+                uf=args.uf,
+                commit=args.commit,
+                upstream_url=args.upstream_url,
+                index_output=None if args.no_index else args.index,
+            )
+            print(json.dumps(result, ensure_ascii=False, default=str, indent=2))
+            return 0
+        if args.command == "mcp":
+            from .mcp_server import serve_stdio
+
+            return serve_stdio(corpus=args.corpus, index=args.index)
         return command_skills(args)
     except (OSError, ValueError, KeyError, sqlite3.Error, subprocess.CalledProcessError) as exc:
         parser.exit(2, f"Erro: {exc}\n")

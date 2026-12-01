@@ -2,6 +2,7 @@
 
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -51,6 +52,7 @@ class RepoFixture:
 
     def create(self):
         (self.root / "bin").mkdir()
+        (self.root / "bin" / "python").symlink_to(sys.executable)
         gh = self.root / "bin" / "gh"
         gh.write_text(
             "#!/bin/sh\n"

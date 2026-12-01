@@ -20,7 +20,17 @@ python3 -m venv .venv
 python -m pip install -e .
 ```
 
-Para materializar somente a amostra:
+Para materializar rapidamente um recorte na revisão exata registrada neste projeto e já indexar:
+
+```sh
+# Amostra mínima (~180 KB) ou códigos essenciais + súmulas:
+juridico-open fetch --preset amostra
+juridico-open fetch --preset essencial
+# Opcionalmente combine um estado específico:
+juridico-open fetch --preset essencial --uf SP
+```
+
+Ou manualmente via Git sparse-checkout:
 
 ```sh
 git clone --filter=blob:none --no-checkout https://github.com/ctresb/leis.git data/leis
@@ -63,11 +73,30 @@ juridico-open info --index .cache/index.sqlite
 
 `--excluir-revogadas` remove apenas normas cujo metadado `revogada` é verdadeiro; ausência do campo não prova vigência. Filtros comparam metadados do frontmatter e não interpretam o ordenamento. `--jsonl` emite um objeto por linha.
 
-### Consultar artigo
+### Consultar artigo ou ler diretamente do corpus
 
 ```sh
 juridico-open article --index .cache/index.sqlite --path constituicao.md --number 5
+juridico-open read --corpus data/leis --path constituicao.md --article 5
+juridico-open read --corpus data/leis --path constituicao.md --lines 1:80
 ```
+
+### Servidor MCP (`stdio`)
+
+Para conectar diretamente em Claude Code, Cursor, Codex ou Antigravity sem dependências extras:
+
+```json
+{
+  "mcpServers": {
+    "juridico-open": {
+      "command": "juridico-open",
+      "args": ["mcp", "--corpus", "data/leis", "--index", ".cache/index.sqlite"]
+    }
+  }
+}
+```
+
+Expõe em modo somente-leitura as tools `search_laws`, `read_law`, `verify_citation` e `corpus_status`.
 
 Retorna o texto, `line_start`, `line_end`, `section` e a proveniência do documento. Se a numeração se repetir (por exemplo, no ADCT), retorna todas as ocorrências; não escolhe a aplicável ao caso. A extração reconhece cabeçalhos no início da linha (`Art. 1º`, `**Art. 10.**`, `Art. 1º-A`); formatos não reconhecidos exigem leitura integral. Não consolida redações históricas nem interpreta tachados. A verificação também confere texto e linhas dos resultados de artigo.
 

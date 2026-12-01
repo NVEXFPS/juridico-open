@@ -25,8 +25,8 @@ AUDIT_DIRECTORIES = {"candidatos", "snapshots", "backup", "auditorias"}
 REQUIRED_FIELDS = ("titulo", "tipo", "numero", "fonte")
 
 _ARTICLE_QUERY = re.compile(
-    r"^\s*art(?:igo)?\.?\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:[º°o])?"
-    r"(?:[-–]([A-Za-z]{1,3}))?\s*$",
+    r"\bart(?:igo)?\.?\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:[º°oª])?"
+    r"(?:[-–]([A-Za-z]{1,3}))?\b",
     re.IGNORECASE,
 )
 
@@ -200,7 +200,8 @@ def _create_schema(db: sqlite3.Connection) -> None:
     # External content: the FTS index reads article_text from `articles`.
     db.execute(
         "CREATE VIRTUAL TABLE articles_fts USING fts5("
-        "article_text, article_number, content='articles', content_rowid='id')"
+        "article_text, article_number, content='articles', content_rowid='id', "
+        "tokenize='unicode61 remove_diacritics 2')"
     )
     db.execute("CREATE INDEX articles_doc ON articles(doc_id)")
     db.execute("CREATE INDEX articles_number ON articles(article_number)")
@@ -357,7 +358,7 @@ def index_info(index: Path) -> dict:
 
 
 def _article_number(query: str) -> str | None:
-    match = _ARTICLE_QUERY.match(query)
+    match = _ARTICLE_QUERY.search(query)
     if not match:
         return None
     suffix = f"-{match.group(2)}" if match.group(2) else ""
@@ -398,7 +399,15 @@ def search(
     tokens = re.findall(r"\w+", query, re.UNICODE)
     if not tokens:
         return []
-    literal = " AND ".join('"' + token + '"' for token in tokens)
+    fts_terms = []
+    for token in tokens:
+        ord_match = re.fullmatch(r"(\d+)[º°ª]?", token)
+        if ord_match:
+            digits = ord_match.group(1)
+            fts_terms.append(f'("{digits}" OR "{digits}º" OR "{digits}°" OR "{digits}ª")')
+        else:
+            fts_terms.append(f'"{token}"')
+    literal = " AND ".join(fts_terms)
     where, params = _filter_sql(filters or {})
     number = _article_number(query)
     if number is None:
@@ -558,3 +567,65 @@ def get_article(index: Path, path: str, number: str) -> list[dict]:
         )
         results.append(item)
     return results
+
+
+
+def read_excerpt(
+    root: Path,
+    relative_path: str,
+    commit: str,
+    *,
+    article: str | None = None,
+    start_line: int | None = None,
+    end_line: int | None = None,
+    blob: str | None = None,
+) -> dict:
+    """Read an article or bounded line slice directly from a corpus file with provenance."""
+    doc = read_document(root, relative_path, commit, blob=blob)
+    text = doc.pop("text")
+    if article is not None:
+        cleaned = re.sub(r"^\s*art(?:igo)?\.?\s*", "", article.strip(), flags=re.IGNORECASE)
+        cleaned = re.sub(r"[º°ª]", "", cleaned).rstrip(".").replace("–", "-")
+        target = normalize_number(cleaned)
+        sections = [
+            {
+                "article_number": item["article_number"],
+                "line_start": item["line_start"],
+                "line_end": item["line_end"],
+                "section": item["section"],
+                "text": item["article_text"],
+            }
+            for item in extract_articles(text)
+            if item["article_number"] == target
+        ]
+    elif start_line is not None or end_line is not None:
+        lines = text.splitlines()
+        total = max(len(lines), 1)
+        s_line = 1 if start_line is None else start_line
+        e_line = total if end_line is None else end_line
+        if s_line < 1 or e_line < s_line:
+            raise ValueError("Invalid line range")
+        e_line = min(e_line, len(lines))
+        sections = [
+            {
+                "article_number": None,
+                "line_start": s_line,
+                "line_end": e_line,
+                "section": None,
+                "text": "\n".join(lines[s_line - 1 : e_line]),
+            }
+        ]
+    else:
+        _, body_offset = _parse_frontmatter(text, relative_path)
+        lines = text.splitlines()
+        body_start = text[:body_offset].count("\n") + 1
+        sections = [
+            {
+                "article_number": None,
+                "line_start": body_start,
+                "line_end": max(len(lines), body_start),
+                "section": None,
+                "text": text[body_offset:],
+            }
+        ]
+    return dict(doc, sections=sections)
