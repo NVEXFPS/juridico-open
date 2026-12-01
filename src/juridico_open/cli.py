@@ -15,6 +15,7 @@ from .core import (
     get_article,
     index_info,
     read_excerpt,
+    read_from_index,
     search,
     verify_reference,
     verify_references,
@@ -283,6 +284,7 @@ def _add_index_arguments(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument("--max-file-bytes", type=int, default=None)
     parser.add_argument("--progress", action="store_true")
+    parser.add_argument("--include", action="append")
 
 
 def _add_search_arguments(parser: argparse.ArgumentParser) -> None:
@@ -300,6 +302,8 @@ def _add_search_arguments(parser: argparse.ArgumentParser) -> None:
         help="exclui apenas normas marcadas como revogadas na fonte",
     )
     parser.add_argument("--jsonl", action="store_true")
+    parser.add_argument("--mode", choices=("all", "any", "phrase"), default="all")
+    parser.add_argument("--path", dest="path_prefix")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -324,6 +328,8 @@ def build_parser() -> argparse.ArgumentParser:
     read_parser.add_argument("--corpus", type=Path, default=Path("data/leis"))
     read_parser.add_argument("--path", required=True)
     read_parser.add_argument("--article")
+    read_parser.add_argument("--index", type=Path)
+    read_parser.add_argument("--occurrence", type=int)
     read_parser.add_argument("--lines")
 
     info_parser = sub.add_parser("info", help="mostra metadados do índice")
@@ -345,8 +351,12 @@ def build_parser() -> argparse.ArgumentParser:
     fetch_parser.add_argument("--upstream-url", default=DEFAULT_UPSTREAM_URL)
 
     mcp_parser = sub.add_parser("mcp", help="inicia servidor MCP somente-leitura via stdio")
-    mcp_parser.add_argument("--corpus", type=Path, default=Path("data/leis"))
+    mcp_parser.add_argument("--corpus", type=Path)
     mcp_parser.add_argument("--index", type=Path, default=Path(".cache/index.sqlite"))
+
+    download = sub.add_parser("download-index")
+    download.add_argument("--output", type=Path, default=Path(".cache/index.sqlite"))
+    download.add_argument("--tag")
 
     skills_parser = sub.add_parser("skills", help="lista ou copia as skills instaladas")
     skills_parser.add_argument("--copy", type=Path, metavar="DIR")
@@ -360,7 +370,15 @@ def command_index(args) -> int:
         args.corpus,
         args.output,
         revision(args.corpus),
-        entries=git_entries(args.corpus),
+        entries=(
+            (path, blob)
+            for path, blob in git_entries(args.corpus)
+            if not args.include
+            or any(
+                path == prefix.rstrip("/") or path.startswith(prefix.rstrip("/") + "/")
+                for prefix in args.include
+            )
+        ),
         progress=callback,
         allow_audit=args.allow_audit,
         max_file_bytes=args.max_file_bytes,
@@ -379,7 +397,15 @@ def command_search(args) -> int:
         "versao": args.versao,
         "excluir_revogadas": args.excluir_revogadas,
     }
-    results = search(args.index, args.query, args.limit, args.offset, filters)
+    results = search(
+        args.index,
+        args.query,
+        args.limit,
+        args.offset,
+        filters,
+        mode=args.mode,
+        path_prefix=args.path_prefix,
+    )
     if args.jsonl:
         for item in results:
             print(json.dumps(item, ensure_ascii=False, default=str))
@@ -394,6 +420,10 @@ def command_info(args) -> int:
 
 
 def command_read(args) -> int:
+    if args.index:
+        result = read_from_index(args.index, args.path, args.article, args.occurrence)
+        print(json.dumps(result, ensure_ascii=False, default=str, indent=2))
+        return 0 if result["matches"] else 1
     start_line, end_line = _parse_lines_arg(args.lines)
     current = revision(args.corpus)
     manifest = _manifest_for(args.corpus, [args.path])
@@ -408,6 +438,11 @@ def command_read(args) -> int:
         end_line=end_line,
         blob=manifest[args.path],
     )
+    if args.occurrence is not None:
+        if args.occurrence < 1:
+            raise ValueError("occurrence must be positive")
+        result["sections"] = result["sections"][args.occurrence - 1 : args.occurrence]
+        result["text"] = "\n\n".join(section["text"] for section in result["sections"])
     print(json.dumps(result, ensure_ascii=False, default=str, indent=2))
     return 0 if result["sections"] else 1
 
@@ -455,6 +490,13 @@ def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
     try:
+        if args.command == "download-index":
+            from .download import ASSET, CHECKSUM, download_index, release_assets
+
+            assets = release_assets(tag=args.tag)
+            result = download_index(assets[ASSET], assets[CHECKSUM], args.output)
+            print(json.dumps(result, ensure_ascii=False, default=str, indent=2))
+            return 0
         if args.command == "index":
             return command_index(args)
         if args.command == "search":
@@ -497,3 +539,8 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def manifest(root: Path) -> dict:
+    """Compatibility helper; prefer streaming git_entries for large checkouts."""
+    return dict(git_entries(root))

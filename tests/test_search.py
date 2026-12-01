@@ -62,7 +62,7 @@ class SearchTests(unittest.TestCase):
     def test_build_reports_articles_and_documents(self):
         self.assertEqual(self.result["documents"], 4)
         self.assertEqual(self.result["articles"], 5)
-        self.assertEqual(self.result["schema_version"], 3)
+        self.assertEqual(self.result["schema_version"], 4)
 
     def test_results_point_to_the_article_and_line(self):
         results = search(self.db, "proteção")

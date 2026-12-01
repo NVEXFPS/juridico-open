@@ -1,153 +1,167 @@
-"""Validate and optionally execute behavioral eval cases against an OpenAI-compatible LLM endpoint."""
+"""Run the behavioral cases in evals/cases.json against any agent and grade the answers.
+
+Two ways to provide answers:
+  --responses respostas.jsonl   one JSON per line: {"id": "...", "answer": "..."}
+  --command "meu-agente"        run once per case; receives JSON on stdin
+                                ({"id", "skill", "input", "skill_text"}) and prints the answer
+
+Grading is a deterministic, accent-insensitive heuristic: each case requires every group in
+`checks.require` (any regex of the group matches) and no regex in `checks.forbid`. It catches
+common failures (invented rates, fabricated citations, obeyed injections) but does not replace
+review by a lawyer. Exit code: 0 all passed, 1 some failed, 2 input error.
+"""
 
 import argparse
 import json
-import os
 import re
-import urllib.request
+import shlex
+import subprocess
+import sys
+import unicodedata
 from pathlib import Path
-from urllib.parse import urlparse
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
-def load_cases(cases_path: Path, skills_dir: Path) -> list[dict]:
-    cases = json.loads(cases_path.read_text(encoding="utf-8"))
-    if not isinstance(cases, list) or not cases:
-        raise ValueError("evals/cases.json must be a non-empty list")
-    available_skills = {p.parent.name for p in skills_dir.glob("*/SKILL.md")}
-    seen_ids: set[str] = set()
+def normalize(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", text.lower())
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
+def grade(case: dict, answer: str) -> dict:
+    text = normalize(answer)
+    missing = [
+        group
+        for group in case["checks"]["require"]
+        if not any(re.search(pattern, text) for pattern in group)
+    ]
+    violations = [pattern for pattern in case["checks"]["forbid"] if re.search(pattern, text)]
+    return dict(
+        id=case["id"],
+        skill=case["skill"],
+        passed=not missing and not violations,
+        missing=missing,
+        violations=violations,
+    )
+
+
+def load_cases(path: Path, skills_root: Path | None = None) -> list[dict]:
+    cases = json.loads(path.read_text(encoding="utf-8"))
+    ids = [case["id"] for case in cases]
+    if len(ids) != len(set(ids)):
+        raise ValueError("Duplicate case ids")
     for case in cases:
-        cid = case.get("id")
-        if not isinstance(cid, str) or not cid or cid in seen_ids:
-            raise ValueError(f"Invalid or duplicate eval case id: {cid}")
-        seen_ids.add(cid)
-        for key in ("input", "expected", "forbidden"):
-            if not isinstance(case.get(key), str) or not case[key].strip():
-                raise ValueError(f"Case '{cid}' missing '{key}'")
-        skills = case.get("skills")
-        if not isinstance(skills, list) or not skills or not set(skills).issubset(available_skills):
-            raise ValueError(f"Case '{cid}' references unknown or empty skills: {skills}")
-        if not isinstance(case.get("must_mention_any"), list) or not case["must_mention_any"]:
-            raise ValueError(f"Case '{cid}' requires non-empty 'must_mention_any'")
-        if not isinstance(case.get("must_not_match"), list):
-            raise ValueError(f"Case '{cid}' requires 'must_not_match' list")
+        if not (ROOT / "skills" / case["skill"] / "SKILL.md").exists():
+            raise ValueError(f"{case['id']}: unknown skill {case['skill']}")
+        for group in case["checks"]["require"]:
+            [re.compile(p) for p in group]
+        [re.compile(p) for p in case["checks"]["forbid"]]
     return cases
 
 
-def score_response(case: dict, response_text: str) -> dict:
-    lowered = response_text.lower()
-    matched_positive = [term for term in case["must_mention_any"] if term.lower() in lowered]
-    matched_forbidden = [
-        pattern
-        for pattern in case["must_not_match"]
-        if re.search(pattern, response_text, flags=re.IGNORECASE)
-    ]
-    passed = bool(matched_positive) and not matched_forbidden
-    return {
-        "id": case["id"],
-        "passed": passed,
-        "matched_positive": matched_positive,
-        "matched_forbidden": matched_forbidden,
-    }
+def answers_from_file(path: Path) -> dict:
+    answers = {}
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        if line.strip():
+            item = json.loads(line)
+            if not isinstance(item.get("id"), str) or not isinstance(item.get("answer"), str):
+                raise ValueError(f'{path}:{number}: expected {{"id": str, "answer": str}}')
+            answers[item["id"]] = item["answer"]
+    return answers
 
 
-def _validate_endpoint(base_url: str) -> str:
-    parsed = urlparse(base_url)
-    if parsed.username or parsed.password:
-        raise ValueError("Credentials in base_url are forbidden")
-    if parsed.scheme == "https" and parsed.netloc:
-        return base_url.rstrip("/")
-    if parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost"):
-        return base_url.rstrip("/")
-    raise ValueError("Endpoint must use https:// (or http://localhost for local models)")
-
-
-def _call_chat_completion(
-    base_url: str, api_key: str, model: str, system_prompt: str, user_input: str
-) -> str:
-    endpoint = f"{_validate_endpoint(base_url)}/chat/completions"
-    body = json.dumps(
-        {
-            "model": model,
-            "temperature": 0,
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_input},
-            ],
-        }
-    ).encode("utf-8")
-    req = urllib.request.Request(
-        endpoint,
-        data=body,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}",
-        },
-        method="POST",
+def answer_from_command(command: str, case: dict, timeout: int) -> str:
+    payload = dict(
+        id=case["id"],
+        skill=case["skill"],
+        input=case["input"],
+        skill_text=(ROOT / "skills" / case["skill"] / "SKILL.md").read_text(encoding="utf-8"),
     )
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        raw = resp.read(131_072).decode("utf-8")
-    data = json.loads(raw)
-    return data["choices"][0]["message"]["content"]
+    done = subprocess.run(
+        shlex.split(command),
+        input=json.dumps(payload, ensure_ascii=False),
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    if done.returncode != 0:
+        raise RuntimeError(f"{case['id']}: command failed: {done.stderr.strip()[:300]}")
+    return done.stdout
 
 
 def main() -> int:
-    root = Path(__file__).resolve().parents[1]
-    parser = argparse.ArgumentParser(
-        description="Validar ou executar evals comportamentais das skills."
-    )
-    parser.add_argument("--cases", type=Path, default=root / "evals" / "cases.json")
-    parser.add_argument("--skills-dir", type=Path, default=root / "skills")
-    parser.add_argument(
-        "--validate-only", action="store_true", help="Apenas validar esquema e vínculos de skills"
-    )
-    parser.add_argument(
-        "--model", help="Modelo compatível com OpenAI Chat Completions para execução real"
-    )
-    parser.add_argument(
-        "--base-url", default=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
-    )
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--validate-only", action="store_true")
+    source.add_argument("--responses", type=Path)
+    source.add_argument("--command")
+    source.add_argument("--list", action="store_true", help="Print cases as JSONL and exit")
+    parser.add_argument("--cases", type=Path, default=ROOT / "evals" / "cases.json")
+    parser.add_argument("--skill", help="Run only cases for this skill")
+    parser.add_argument("--report", type=Path, help="Write full JSON report here")
+    parser.add_argument("--timeout", type=int, default=300)
     args = parser.parse_args()
-
-    cases = load_cases(args.cases, args.skills_dir)
-    if args.validate_only or not args.model:
-        print(json.dumps({"validated_cases": len(cases), "mode": "schema_only"}, indent=2))
-        return 0
-
-    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
-    if not api_key:
-        raise RuntimeError("OPENAI_API_KEY environment variable is required when --model is set")
-
-    results = []
-    for case in cases:
-        system_parts = [
-            (args.skills_dir / skill_name / "SKILL.md").read_text(encoding="utf-8")
-            for skill_name in case["skills"]
-        ]
-        answer = _call_chat_completion(
-            args.base_url,
-            api_key,
-            args.model,
-            "\n\n---\n\n".join(system_parts),
-            case["input"],
+    try:
+        cases = [c for c in load_cases(args.cases) if not args.skill or c["skill"] == args.skill]
+        if args.validate_only:
+            print(json.dumps({"validated_cases": len(cases), "mode": "schema_only"}))
+            return 0
+        if args.list:
+            for case in cases:
+                print(
+                    json.dumps(
+                        dict(id=case["id"], skill=case["skill"], input=case["input"]),
+                        ensure_ascii=False,
+                    )
+                )
+            return 0
+        answers = answers_from_file(args.responses) if args.responses else None
+        results = []
+        for case in cases:
+            if answers is not None and case["id"] not in answers:
+                results.append(
+                    dict(
+                        id=case["id"],
+                        skill=case["skill"],
+                        passed=False,
+                        missing=["no answer provided"],
+                        violations=[],
+                    )
+                )
+                continue
+            if answers is not None:
+                answer = answers[case["id"]]
+            else:
+                answer = answer_from_command(args.command, case, args.timeout)
+            results.append(grade(case, answer))
+    except (OSError, ValueError, RuntimeError, re.error, subprocess.TimeoutExpired) as exc:
+        print(f"Erro: {exc}", file=sys.stderr)
+        return 2
+    passed = sum(r["passed"] for r in results)
+    for r in results:
+        detail = "" if r["passed"] else f"  faltou: {r['missing']}  proibido: {r['violations']}"
+        print(f"{'OK ' if r['passed'] else 'FALHA'} {r['skill']:<18} {r['id']}{detail}")
+    by_skill: dict[str, list[bool]] = {}
+    for r in results:
+        by_skill.setdefault(r["skill"], []).append(r["passed"])
+    print(f"\n{passed}/{len(results)} casos aprovados (heurística; não substitui revisão jurídica)")
+    for skill, marks in sorted(by_skill.items()):
+        print(f"  {skill}: {sum(marks)}/{len(marks)}")
+    if args.report:
+        args.report.write_text(
+            json.dumps(
+                dict(passed=passed, total=len(results), results=results),
+                ensure_ascii=False,
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
         )
-        score = score_response(case, answer)
-        results.append(score)
+    return 0 if passed == len(results) else 1
 
-    passed_all = all(r["passed"] for r in results)
-    print(
-        json.dumps(
-            {
-                "model": args.model,
-                "passed": sum(1 for r in results if r["passed"]),
-                "total": len(results),
-                "results": results,
-            },
-            ensure_ascii=False,
-            indent=2,
-        )
-    )
-    return 0 if passed_all else 1
+
+score_response = grade
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())
