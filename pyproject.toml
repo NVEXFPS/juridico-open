@@ -25,10 +25,10 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/criptogus/juridico-open"
-Repository = "https://github.com/criptogus/juridico-open"
-Issues = "https://github.com/criptogus/juridico-open/issues"
-Upstream = "https://github.com/ctresb/leis"
+Homepage = "https://github.com/NVEXFPS/juridico-open"
+Repository = "https://github.com/NVEXFPS/juridico-open"
+Issues = "https://github.com/NVEXFPS/juridico-open/issues"
+Upstream = "https://github.com/NVEXFPS/leis"
 
 [project.scripts]
 juridico-open = "juridico_open.cli:main"

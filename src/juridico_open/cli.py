@@ -22,7 +22,7 @@ from .core import (
 )
 
 PROGRESS_EVERY = 200
-DEFAULT_UPSTREAM_URL = "https://github.com/ctresb/leis.git"
+DEFAULT_UPSTREAM_URL = "https://github.com/NVEXFPS/leis.git"
 SPARSE_PRESETS: dict[str, tuple[str, ...]] = {
     "amostra": (
         "/constituicao.md",

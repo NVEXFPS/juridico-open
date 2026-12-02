@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-UPSTREAM = "https://github.com/ctresb/leis.git"
+UPSTREAM = "https://github.com/NVEXFPS/leis.git"
 
 
 def git(repo, *args):
